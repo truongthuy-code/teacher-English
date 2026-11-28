@@ -1,0 +1,68 @@
+import type { DocumentItem } from "@/types";
+
+export const DEMO_DOCUMENTS: DocumentItem[] = [
+  {
+    id: "doc-01",
+    title: "Giáo án Bài 12: Thuật toán và Cấu trúc lặp trong Python",
+    fileName: "GiaoAn_TinHoc10_Bai12_VongLapPython.docx",
+    fileType: "DOCX",
+    fileSizeLabel: "1.4 MB",
+    subjectId: "sub-informatics",
+    subjectName: "Tin học",
+    gradeLevel: "Lớp 10",
+    uploadedAt: "Hôm nay, 08:30",
+    status: "ready",
+    extractedSentences: 24,
+    generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2", "EXPANSION_3"],
+    summary:
+      "Tài liệu giới thiệu cấu trúc vòng lặp for/while, điều kiện dừng và bài tập thực hành tính tổng dãy số.",
+  },
+  {
+    id: "doc-02",
+    title: "Slide bài giảng: Hàm số bậc hai và Đồ thị Parabol",
+    fileName: "Toan10_HamSoBacHai_Parabol.pptx",
+    fileType: "PPTX",
+    fileSizeLabel: "3.8 MB",
+    subjectId: "sub-math",
+    subjectName: "Toán",
+    gradeLevel: "Lớp 10",
+    uploadedAt: "Hôm qua, 19:15",
+    status: "ready",
+    extractedSentences: 20,
+    generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2", "EXPANSION_3"],
+    summary:
+      "Trình bày định nghĩa hàm số bậc hai, cách tìm đỉnh, trục đối xứng và hướng dẫn học sinh vẽ đồ thị.",
+  },
+  {
+    id: "doc-03",
+    title: "Phiếu học tập: Ba định luật Newton về chuyển động",
+    fileName: "VatLi10_BaDinhLuatNewton.pdf",
+    fileType: "PDF",
+    fileSizeLabel: "2.1 MB",
+    subjectId: "sub-physics",
+    subjectName: "Vật lí",
+    gradeLevel: "Lớp 10",
+    uploadedAt: "3 ngày trước",
+    status: "ready",
+    extractedSentences: 18,
+    generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2", "EXPANSION_3"],
+    summary:
+      "Hệ thống khái niệm quán tính, mối liên hệ giữa lực – khối lượng – gia tốc và ví dụ thực tế trong lớp học.",
+  },
+  {
+    id: "doc-04",
+    title: "Tài liệu chuyên đề: An toàn thông tin và Mật khẩu mạnh",
+    fileName: "ChuyenDe_AnToanThongTin_THPT.pdf",
+    fileType: "PDF",
+    fileSizeLabel: "1.9 MB",
+    subjectId: "sub-informatics",
+    subjectName: "Tin học",
+    gradeLevel: "Lớp 11",
+    uploadedAt: "5 ngày trước",
+    status: "processing",
+    extractedSentences: 12,
+    generatedLevels: ["CORE", "EXPANSION_1"],
+    summary:
+      "Đang hoàn tất phân tích phần EXPANSION 2 & 3 cho chủ đề bảo mật tài khoản và phòng tránh lừa đảo trực tuyến.",
+  },
+];
