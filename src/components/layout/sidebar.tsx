@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { BrandLogo } from "@/components/layout/brand-logo";
 import { SIDEBAR_NAV_ITEMS, type NavItem } from "@/config/navigation";
 import { cn } from "@/lib/utils";
+import { signOutUser } from "@/services/auth/auth-service";
 import type { TeacherProfile } from "@/types";
 
 interface SidebarProps {
@@ -94,9 +95,17 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const mainItems = SIDEBAR_NAV_ITEMS.filter((i) => i.section === "main");
   const practiceItems = SIDEBAR_NAV_ITEMS.filter((i) => i.section === "practice");
   const systemItems = SIDEBAR_NAV_ITEMS.filter((i) => i.section === "system");
+
+  const handleSignOut = async () => {
+    onCloseMobile();
+    await signOutUser();
+    router.push("/login?notice=signed-out");
+    router.refresh();
+  };
 
   const sidebarContent = (isMobileDrawer: boolean) => {
     const isCollapsed = isMobileDrawer ? false : collapsed;
@@ -173,7 +182,7 @@ export function Sidebar({
           />
         </nav>
 
-        <div className="border-t border-slate-200/80 p-3">
+        <div className="space-y-2 border-t border-slate-200/80 p-3">
           <Link
             href="/settings"
             onClick={isMobileDrawer ? onCloseMobile : undefined}
@@ -188,12 +197,29 @@ export function Sidebar({
             {!isCollapsed ? (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-slate-900">
-                  {teacher.fullName}
+                  {teacher.displayName}
                 </p>
-                <p className="truncate text-xs text-slate-500">{teacher.roleTitle}</p>
+                <p className="truncate text-xs text-slate-500">
+                  {teacher.roleTitle}
+                </p>
               </div>
             ) : null}
           </Link>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size={isCollapsed ? "icon" : "sm"}
+            onClick={handleSignOut}
+            title="Đăng xuất"
+            className={cn(
+              "text-slate-500 hover:bg-red-50 hover:text-red-700",
+              isCollapsed ? "mx-auto flex h-9 w-9" : "w-full justify-start"
+            )}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!isCollapsed ? <span>Đăng xuất</span> : null}
+          </Button>
         </div>
       </div>
     );

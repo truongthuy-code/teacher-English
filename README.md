@@ -96,6 +96,36 @@ npm run start
 
 ---
 
+## Cấu hình Supabase (Authentication & Teacher Profile)
+
+Ứng dụng hỗ trợ 2 chế độ tự động, minh bạch:
+
+1. **Chế độ Supabase Auth (Khuyên dùng cho môi trường thật):** Khi có đầy đủ `NEXT_PUBLIC_SUPABASE_URL` và `NEXT_PUBLIC_SUPABASE_ANON_KEY` trong `.env.local`, hệ thống bật xác thực email/mật khẩu thật, xác thực email, quên/khôi phục mật khẩu, phân quyền qua middleware và lưu hồ sơ vào bảng `public.profiles` có Row Level Security (RLS).
+2. **Chế độ Demo an toàn:** Khi chưa cấu hình biến môi trường Supabase, ứng dụng hiển thị rõ trạng thái Demo (không giả vờ đã xác thực thật), bảo vệ các route cần đăng nhập bằng cookie demo riêng (`/api/auth/demo-session`, tự động tắt HTTP 403 khi có Supabase) và cho phép trải nghiệm đầy đủ quy trình Đăng ký → Onboarding 6 bước → Dashboard → Hồ sơ.
+
+### Các bước cấu hình Supabase
+
+1. Tạo dự án mới trên [Supabase](https://supabase.com/).
+2. Sao chép tệp mẫu biến môi trường:
+   ```bash
+   cp .env.example .env.local
+   ```
+   Điền các giá trị từ **Project Settings → API**:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
+   NEXT_PUBLIC_SITE_URL=http://localhost:3000
+   ```
+3. Mở **SQL Editor** trên Supabase Dashboard và chạy tệp migration:
+   - `supabase/migrations/202612040001_create_profiles.sql`
+   Migration này tạo bảng `public.profiles` liên kết `id -> auth.users(id) on delete cascade`, trigger tự tạo hồ sơ khi user đăng ký (`handle_new_user`), trigger tự cập nhật `updated_at`, và bật **Row Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`)** với policy `auth.uid() = id` cho `SELECT`, `INSERT`, `UPDATE`.
+4. Vào **Authentication → URL Configuration**:
+   - **Site URL:** `http://localhost:3000` (hoặc domain Vercel của bạn)
+   - **Redirect URLs:** thêm `http://localhost:3000/auth/callback`
+5. *(Tùy chọn)* Vào **Authentication → Providers → Email**: bật hoặc tắt **Confirm email** tùy theo yêu cầu xác thực email khi đăng ký.
+
+---
+
 ## Trạng thái các giai đoạn
 
 ### Giai đoạn 1 — Khởi tạo & Giao diện nền tảng (Hoàn thành)
@@ -117,3 +147,11 @@ npm run start
 - [x] **AI suggestions:** Đầy đủ 4 nhóm đề xuất mẫu (*Học tiếp bài dang dở*, *Ôn lại câu chưa nhớ*, *Học bài sắp giảng*, *Gợi ý học 15 phút*) kèm liên kết trực tiếp tới bài học/bộ lọc tương ứng.
 - [x] **Empty states chuẩn hóa có CTA** cho cả trạng thái chưa có môn học và chưa có tài liệu.
 - [x] **Đồng bộ trạng thái demo toàn cục (`DemoStoreProvider` + `localStorage`)** và lưu trạng thái thu gọn Sidebar mà không gây lỗi hydration.
+
+### Giai đoạn 3 — Authentication, Onboarding & Teacher Profile (Hoàn thành)
+
+- [x] Tích hợp **Supabase Auth (`@supabase/supabase-js` + `@supabase/ssr`)**: đăng ký email, đăng nhập, đăng xuất, quên mật khẩu, khôi phục mật khẩu (`/reset-password`), callback xác thực email (`/auth/callback`) và bảo vệ route qua [src/middleware.ts](src/middleware.ts).
+- [x] Xây dựng đầy đủ các trang xác thực: `/login`, `/register`, `/forgot-password`, `/reset-password` và **Chế độ Demo an toàn** minh bạch khi chưa có credentials Supabase.
+- [x] Hoàn thiện quy trình **Onboarding giáo viên 6 bước (`/onboarding`)**: Thông tin giáo viên → Môn học (chọn nhiều) → Trình độ tiếng Anh (7 mức từ Beginner – Mất gốc đến C1 & chưa biết) → Mục tiêu (7 mục tiêu chọn nhiều) → Thời gian học (5/10/15/20/30 phút) → Hoàn tất & gợi ý bắt đầu.
+- [x] Nâng cấp trang **Hồ sơ giáo viên & Cài đặt (`/settings`)** cho phép chỉnh sửa tên, môn học, cấp học, trường học, quốc gia, trình độ, mục tiêu, thời gian học, ngôn ngữ giao diện và giọng đọc mong muốn (có nghe thử).
+- [x] Thiết kế Database migration & **Row Level Security (RLS)** tại `supabase/migrations/202612040001_create_profiles.sql` và API `/api/profile` đảm bảo mỗi người dùng chỉ truy cập được hồ sơ của chính mình.

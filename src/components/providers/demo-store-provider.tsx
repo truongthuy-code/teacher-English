@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import type {
+  AuthMode,
   DashboardStats,
   DocumentItem,
   LearningResumeState,
@@ -29,6 +30,7 @@ interface PersistedDemoPayload {
 }
 
 interface DemoStoreContextValue {
+  authMode: AuthMode;
   teacher: TeacherProfile;
   subjects: SubjectItem[];
   documents: DocumentItem[];
@@ -37,6 +39,7 @@ interface DemoStoreContextValue {
   stats: DashboardStats;
   resumeState: LearningResumeState;
   toggleSubject: (subjectId: string) => void;
+  setSelectedSubjectIds: (subjectIds: string[]) => void;
   addCustomSubject: (input: { name: string; englishName: string }) => SubjectItem;
   addDocument: (doc: DocumentItem) => void;
   removeDocument: (docId: string) => void;
@@ -50,6 +53,7 @@ interface DemoStoreContextValue {
 const DemoStoreContext = createContext<DemoStoreContextValue | null>(null);
 
 interface DemoStoreProviderProps {
+  authMode: AuthMode;
   initialTeacher: TeacherProfile;
   initialSubjects: SubjectItem[];
   initialDocuments: DocumentItem[];
@@ -67,6 +71,7 @@ const DEFAULT_RESUME_STATE: LearningResumeState = {
 };
 
 export function DemoStoreProvider({
+  authMode,
   initialTeacher,
   initialSubjects,
   initialDocuments,
@@ -83,13 +88,20 @@ export function DemoStoreProvider({
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
 
-  // Hydrate persisted state safely on client after mount to prevent hydration mismatch
+  // Hydrate persisted demo state ONLY in demo mode (never overwrite authenticated Supabase user profile)
   useEffect(() => {
+    if (authMode === "supabase") {
+      setHydrated(true);
+      return;
+    }
+
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedDemoPayload>;
-        if (parsed.teacher) setTeacher(parsed.teacher);
+        if (parsed.teacher) {
+          setTeacher((prev) => ({ ...prev, ...parsed.teacher }));
+        }
         if (Array.isArray(parsed.subjects)) setSubjects(parsed.subjects);
         if (Array.isArray(parsed.documents)) setDocuments(parsed.documents);
         if (Array.isArray(parsed.sentences)) setSentences(parsed.sentences);
@@ -100,10 +112,10 @@ export function DemoStoreProvider({
     } finally {
       setHydrated(true);
     }
-  }, []);
+  }, [authMode]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || authMode === "supabase") return;
     try {
       const payload: PersistedDemoPayload = {
         teacher,
@@ -116,7 +128,7 @@ export function DemoStoreProvider({
     } catch {
       // Ignore storage quota errors
     }
-  }, [hydrated, teacher, subjects, documents, sentences, resumeState]);
+  }, [authMode, hydrated, teacher, subjects, documents, sentences, resumeState]);
 
   const initialLearnedCount = useMemo(
     () => initialSentences.filter((s) => s.isLearned).length,
@@ -169,11 +181,28 @@ export function DemoStoreProvider({
   }, [initialStats, initialLearnedCount, initialSentences, sentences]);
 
   const toggleSubject = useCallback((subjectId: string) => {
-    setSubjects((prev) =>
-      prev.map((item) =>
+    setSubjects((prev) => {
+      const next = prev.map((item) =>
         item.id === subjectId ? { ...item, isSelected: !item.isSelected } : item
-      )
+      );
+      const nextIds = next.filter((s) => s.isSelected).map((s) => s.id);
+      setTeacher((t) => ({ ...t, activeSubjectIds: nextIds }));
+      return next;
+    });
+  }, []);
+
+  const setSelectedSubjectIds = useCallback((subjectIds: string[]) => {
+    setSubjects((prev) =>
+      prev.map((item) => ({
+        ...item,
+        isSelected: subjectIds.includes(item.id),
+      }))
     );
+    setTeacher((t) => ({
+      ...t,
+      activeSubjectIds: subjectIds,
+      primarySubjectId: subjectIds[0] ?? t.primarySubjectId,
+    }));
   }, []);
 
   const addCustomSubject = useCallback(
@@ -202,6 +231,10 @@ export function DemoStoreProvider({
         sampleTopics: ["Từ vựng chuyên đề", "Câu giao tiếp lớp học"],
       };
       setSubjects((prev) => [newSubject, ...prev]);
+      setTeacher((t) => ({
+        ...t,
+        activeSubjectIds: [newSubject.id, ...t.activeSubjectIds],
+      }));
       return newSubject;
     },
     []
@@ -276,6 +309,7 @@ export function DemoStoreProvider({
 
   const value = useMemo<DemoStoreContextValue>(
     () => ({
+      authMode,
       teacher,
       subjects,
       documents,
@@ -284,6 +318,7 @@ export function DemoStoreProvider({
       stats,
       resumeState,
       toggleSubject,
+      setSelectedSubjectIds,
       addCustomSubject,
       addDocument,
       removeDocument,
@@ -294,6 +329,7 @@ export function DemoStoreProvider({
       resetDemoData,
     }),
     [
+      authMode,
       teacher,
       subjects,
       documents,
@@ -302,6 +338,7 @@ export function DemoStoreProvider({
       stats,
       resumeState,
       toggleSubject,
+      setSelectedSubjectIds,
       addCustomSubject,
       addDocument,
       removeDocument,

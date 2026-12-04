@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Sparkles, Upload } from "lucide-react";
+import { Menu, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ interface HeaderProps {
 
 export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
   const pathname = usePathname();
+  const { authMode } = useDemoStore();
   const pageInfo = PAGE_TITLE_MAP[pathname] ?? {
     title: "Teacher English AI",
     subtitle: "Học tiếng Anh từ giáo án cùng AI",
@@ -46,11 +48,20 @@ export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <Badge
-          variant="default"
+          variant={authMode === "supabase" ? "success" : "warning"}
           className="hidden items-center gap-1.5 px-2.5 py-1 md:inline-flex"
         >
-          <Sparkles className="h-3 w-3" />
-          Chế độ Demo • Giai đoạn 2
+          {authMode === "supabase" ? (
+            <>
+              <ShieldCheck className="h-3 w-3" />
+              Supabase Auth
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-3 w-3" />
+              Chế độ Demo an toàn
+            </>
+          )}
         </Badge>
 
         <Button asChild size="sm" className="gap-1.5">
@@ -67,7 +78,9 @@ export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
           aria-label="Hồ sơ giáo viên"
         >
           <Avatar className="h-7 w-7">
-            <AvatarFallback className="text-[11px]">{teacher.avatarInitials}</AvatarFallback>
+            <AvatarFallback className="text-[11px]">
+              {teacher.avatarInitials}
+            </AvatarFallback>
           </Avatar>
           <span className="hidden max-w-[120px] truncate text-xs font-medium text-slate-700 md:inline">
             {teacher.displayName}

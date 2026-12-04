@@ -46,6 +46,7 @@ export function LearningView({
   initialFilter = "all",
 }: LearningViewProps) {
   const {
+    teacher,
     lessons,
     sentences,
     resumeState,
@@ -160,7 +161,8 @@ export function LearningView({
   const handlePlayAudio = (mode: "normal" | "slow") => {
     if (!currentSentence) return;
     speakEnglishText(currentSentence.english, {
-      rate: mode === "slow" ? 0.72 : 0.96,
+      lang: teacher.preferredVoice,
+      rate: mode === "slow" ? 0.72 : teacher.preferredSpeechRate || 0.92,
       onStart: () => setSpeakingRate(mode),
       onEnd: () => setSpeakingRate(null),
       onError: () => setSpeakingRate(null),

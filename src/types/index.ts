@@ -14,21 +14,78 @@ export interface LearningLevelMeta {
   badgeVariant: "core" | "expansion1" | "expansion2" | "expansion3";
 }
 
+export type EducationLevel =
+  | "Mầm non"
+  | "Tiểu học"
+  | "THCS"
+  | "THPT"
+  | "Đại học / Cao đẳng"
+  | "Trung tâm / Khác";
+
+export type EnglishProficiencyLevel =
+  | "beginner"
+  | "A1"
+  | "A2"
+  | "B1"
+  | "B2"
+  | "C1"
+  | "unknown";
+
+export type LearningGoalId =
+  | "basic-communication"
+  | "work-communication"
+  | "subject-vocabulary"
+  | "teach-in-english"
+  | "presentation"
+  | "read-materials"
+  | "international-communication";
+
+export type DailyStudyMinutesOption = 5 | 10 | 15 | 20 | 30;
+export type UiLanguage = "vi" | "bilingual" | "en";
+export type PreferredVoice = "en-US" | "en-GB" | "en-AU";
+export type AuthMode = "supabase" | "demo";
+
 export interface TeacherProfile {
   id: string;
   fullName: string;
   displayName: string;
   email: string;
   roleTitle: string;
+  educationLevel: EducationLevel;
   schoolName: string;
+  country: string;
   primarySubjectId: string;
   activeSubjectIds: string[];
-  englishStartLevel: "beginner" | "elementary" | "intermediate";
-  dailyGoalMinutes: number;
+  englishStartLevel: EnglishProficiencyLevel;
+  learningGoals: LearningGoalId[];
+  dailyGoalMinutes: DailyStudyMinutesOption;
   dailyGoalSentences: number;
+  uiLanguage: UiLanguage;
+  preferredVoice: PreferredVoice;
   preferredSpeechRate: number;
+  onboardingCompleted: boolean;
   avatarInitials: string;
   createdAt: string;
+}
+
+export interface SupabaseProfileRow {
+  id: string;
+  email: string;
+  display_name: string;
+  full_name: string;
+  education_level: EducationLevel;
+  school_name: string;
+  country: string;
+  subjects: string[];
+  english_level: EnglishProficiencyLevel;
+  learning_goals: LearningGoalId[];
+  daily_study_minutes: DailyStudyMinutesOption;
+  ui_language: UiLanguage;
+  preferred_voice: PreferredVoice;
+  preferred_speech_rate: number;
+  onboarding_completed: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SubjectItem {
