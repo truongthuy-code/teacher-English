@@ -57,14 +57,21 @@ function NavSection({
             href={item.href}
             onClick={onNavigate}
             title={collapsed ? item.label : undefined}
+            aria-current={isActive ? "page" : undefined}
             className={cn(
-              "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+              "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
               isActive
-                ? "bg-blue-50 text-blue-700"
+                ? "bg-blue-50 font-semibold text-blue-700 ring-1 ring-blue-100"
                 : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
               collapsed && "justify-center px-2"
             )}
           >
+            {isActive && !collapsed ? (
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600"
+              />
+            ) : null}
             <Icon
               className={cn(
                 "h-4 w-4 shrink-0 transition-colors",

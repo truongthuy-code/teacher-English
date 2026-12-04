@@ -8,9 +8,11 @@ import {
   Loader2,
   Search,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,12 +29,7 @@ import {
   SuccessBanner,
 } from "@/components/ui/state-banner";
 import { LEARNING_LEVELS } from "@/lib/utils";
-import type { DocumentFileType, DocumentItem, SubjectItem } from "@/types";
-
-interface DocumentsViewProps {
-  initialDocuments: DocumentItem[];
-  subjects: SubjectItem[];
-}
+import type { DocumentFileType, DocumentItem } from "@/types";
 
 function detectFileType(fileName: string): DocumentFileType | null {
   const lower = fileName.toLowerCase();
@@ -43,15 +40,14 @@ function detectFileType(fileName: string): DocumentFileType | null {
   return null;
 }
 
-export function DocumentsView({
-  initialDocuments,
-  subjects,
-}: DocumentsViewProps) {
+export function DocumentsView() {
+  const { documents, subjects, addDocument, removeDocument } = useDemoStore();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [documents, setDocuments] = useState<DocumentItem[]>(initialDocuments);
   const [search, setSearch] = useState("");
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState("all");
-  const [uploadSubjectId, setUploadSubjectId] = useState(subjects[0]?.id ?? "sub-informatics");
+  const [uploadSubjectId, setUploadSubjectId] = useState(
+    subjects[0]?.id ?? "sub-informatics"
+  );
   const [gradeLevel, setGradeLevel] = useState("Lớp 10");
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -87,7 +83,8 @@ export function DocumentsView({
       return;
     }
 
-    const subject = subjects.find((s) => s.id === uploadSubjectId) ?? subjects[0];
+    const subject =
+      subjects.find((s) => s.id === uploadSubjectId) ?? subjects[0];
     const sizeMb = Math.max(0.1, file.size / (1024 * 1024)).toFixed(1);
 
     setIsUploading(true);
@@ -106,18 +103,18 @@ export function DocumentsView({
         extractedSentences: 16,
         generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2", "EXPANSION_3"],
         summary:
-          "Bản xem trước (Chế độ Demo Giai đoạn 1). Hệ thống lưu trữ Supabase Storage và AI trích xuất nội dung thật sẽ được kích hoạt ở giai đoạn tiếp theo.",
+          "Bản xem trước (Chế độ Demo). Hệ thống lưu trữ Supabase Storage và AI trích xuất nội dung thật sẽ được kích hoạt ở giai đoạn tiếp theo.",
       };
 
-      setDocuments((prev) => [newDoc, ...prev]);
+      addDocument(newDoc);
       setIsUploading(false);
       setSuccessMessage(
-        `Đã thêm giáo án "${file.name}" vào kho tài liệu (Chế độ Demo).`
+        `Đã thêm giáo án "${file.name}" vào kho tài liệu và cập nhật Dashboard.`
       );
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-    }, 700);
+    }, 650);
   };
 
   return (
@@ -132,7 +129,11 @@ export function DocumentsView({
           title="Không thể tải tệp lên"
           description={errorMessage}
           action={
-            <Button variant="outline" size="sm" onClick={() => setErrorMessage(null)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setErrorMessage(null)}
+            >
               Đóng
             </Button>
           }
@@ -168,7 +169,10 @@ export function DocumentsView({
         <CardContent className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="upload-subject" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="upload-subject"
+                className="text-xs font-medium text-slate-700"
+              >
                 Môn học của tài liệu
               </label>
               <select
@@ -186,7 +190,10 @@ export function DocumentsView({
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="upload-grade" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="upload-grade"
+                className="text-xs font-medium text-slate-700"
+              >
                 Khối lớp / Trình độ
               </label>
               <Input
@@ -220,7 +227,7 @@ export function DocumentsView({
                 : "Chọn tệp giáo án từ thiết bị của bạn"}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              PDF, DOCX, PPTX, TXT • Giai đoạn 1 chạy mô phỏng cục bộ an toàn
+              PDF, DOCX, PPTX, TXT • Đồng bộ ngay với Dashboard
             </p>
             <Button
               type="button"
@@ -257,7 +264,7 @@ export function DocumentsView({
             className="h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-blue-500 focus:outline-none"
           >
             <option value="all">Tất cả môn học</option>
-            {subjects.slice(0, 6).map((subject) => (
+            {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.name}
               </option>
@@ -267,7 +274,21 @@ export function DocumentsView({
       </div>
 
       {/* Document List */}
-      {filteredDocuments.length === 0 ? (
+      {documents.length === 0 ? (
+        <EmptyState
+          title="Chưa có tài liệu nào trong kho"
+          description="Hãy tải giáo án hoặc tài liệu để AI tạo bài học tiếng Anh chuyên môn cho bạn."
+          action={
+            <Button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="h-4 w-4" />
+              Tải giáo án đầu tiên
+            </Button>
+          }
+        />
+      ) : filteredDocuments.length === 0 ? (
         <EmptyState
           title="Chưa có tài liệu nào khớp bộ lọc"
           description="Hãy thử xóa từ khóa tìm kiếm hoặc tải lên một giáo án mới."
@@ -298,13 +319,21 @@ export function DocumentsView({
                         <h3 className="text-base font-semibold text-slate-900">
                           {doc.title}
                         </h3>
-                        <Badge variant={doc.status === "ready" ? "success" : "warning"}>
-                          {doc.status === "ready" ? "Đã tạo bài học" : "Đang phân tích"}
+                        <Badge
+                          variant={
+                            doc.status === "ready" ? "success" : "warning"
+                          }
+                        >
+                          {doc.status === "ready"
+                            ? "Đã tạo bài học"
+                            : "Đang phân tích"}
                         </Badge>
                       </div>
                       <p className="text-sm text-slate-600">{doc.summary}</p>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-                        <span className="font-medium text-slate-700">{doc.subjectName}</span>
+                        <span className="font-medium text-slate-700">
+                          {doc.subjectName}
+                        </span>
                         <span>•</span>
                         <span>{doc.gradeLevel}</span>
                         <span>•</span>
@@ -318,7 +347,10 @@ export function DocumentsView({
                       </div>
                       <div className="flex flex-wrap gap-1.5 pt-1">
                         {doc.generatedLevels.map((lvl) => (
-                          <Badge key={lvl} variant={LEARNING_LEVELS[lvl].badgeVariant}>
+                          <Badge
+                            key={lvl}
+                            variant={LEARNING_LEVELS[lvl].badgeVariant}
+                          >
                             {LEARNING_LEVELS[lvl].shortLabel}
                           </Badge>
                         ))}
@@ -328,11 +360,21 @@ export function DocumentsView({
 
                   <div className="flex shrink-0 items-center gap-2 self-start lg:self-center">
                     <Button asChild size="sm">
-                      <Link href="/learning">
+                      <Link href={`/learning?subject=${doc.subjectId}`}>
                         <Sparkles className="h-3.5 w-3.5" />
                         Mở bài học
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => removeDocument(doc.id)}
+                      aria-label={`Xóa tài liệu ${doc.title}`}
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </div>

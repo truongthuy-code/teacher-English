@@ -50,7 +50,7 @@ export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
           className="hidden items-center gap-1.5 px-2.5 py-1 md:inline-flex"
         >
           <Sparkles className="h-3 w-3" />
-          Chế độ Demo • Giai đoạn 1
+          Chế độ Demo • Giai đoạn 2
         </Badge>
 
         <Button asChild size="sm" className="gap-1.5">

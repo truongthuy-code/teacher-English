@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { LearningView } from "@/components/learning/learning-view";
 import { LEARNING_LEVEL_ORDER } from "@/lib/utils";
-import { learningRepository } from "@/services/learning/demo-repository";
 import type { LearningLevel } from "@/types";
 
 export const metadata: Metadata = {
@@ -9,13 +8,17 @@ export const metadata: Metadata = {
 };
 
 interface LearningPageProps {
-  searchParams: Promise<{ lesson?: string; level?: string }>;
+  searchParams: Promise<{
+    lesson?: string;
+    subject?: string;
+    level?: string;
+    sentence?: string;
+    filter?: string;
+  }>;
 }
 
 export default async function LearningPage({ searchParams }: LearningPageProps) {
   const resolved = await searchParams;
-  const lessons = learningRepository.getLessons();
-  const sentences = learningRepository.getSentences();
 
   const initialLevel = LEARNING_LEVEL_ORDER.includes(
     resolved.level as LearningLevel
@@ -23,12 +26,16 @@ export default async function LearningPage({ searchParams }: LearningPageProps) 
     ? (resolved.level as LearningLevel)
     : undefined;
 
+  const initialFilter =
+    resolved.filter === "unlearned" ? "unlearned" : "all";
+
   return (
     <LearningView
-      lessons={lessons}
-      initialSentences={sentences}
       initialLessonId={resolved.lesson}
+      initialSubjectId={resolved.subject}
       initialLevel={initialLevel}
+      initialSentenceId={resolved.sentence}
+      initialFilter={initialFilter}
     />
   );
 }

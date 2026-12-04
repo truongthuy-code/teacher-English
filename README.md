@@ -106,3 +106,14 @@ npm run start
 - [x] Hoàn thiện Dashboard (`/dashboard`) với lời chào giáo viên, bài học hôm nay, nút tiếp tục học, thống kê câu/chuỗi ngày/thời gian, tiến độ môn học, tài liệu gần đây, gợi ý AI và khu vực AI Assistant tương tác mẫu.
 - [x] Hoàn thiện đầy đủ các trang tương tác: `/subjects`, `/documents`, `/learning`, `/speaking`, `/teaching`, `/quizzes`, `/progress`, `/settings`.
 - [x] Tách lớp dữ liệu demo (`src/data`) và hợp đồng service (`src/services`) sẵn sàng tích hợp Supabase & AI server-side ở các giai đoạn tiếp theo.
+
+### Giai đoạn 2 — Hoàn thiện Dashboard, Điều hướng & Trạng thái tương tác (Hoàn thành)
+
+- [x] **Welcome section:** Hiển thị tên giáo viên, ngày hiện tại theo định dạng tiếng Việt, lời chào theo buổi, mục tiêu học hôm nay, nút **Bắt đầu học hôm nay** và nhóm nút thao tác nhanh (`Tải lên`, `Luyện nói`, `Tiến độ`).
+- [x] **Daily learning:** Card bài học hôm nay riêng biệt với môn học (kèm icon), tên bài, số câu cần học, cấp độ, tiến độ, câu đang dừng trước đó, thời gian dự kiến và nút **Continue Learning** mở đúng bài học & tiếp tục ngay vị trí trước đó.
+- [x] **Learning statistics:** Đầy đủ 5 chỉ số thực tế (`Tổng số câu đã học`, `Số từ đã học`, `Số ngày học liên tục`, `Tổng thời gian học`, `Số bài đã hoàn thành`) tự động cập nhật theo tiến độ đánh dấu đã thuộc.
+- [x] **My subjects:** Card môn học có icon riêng theo bộ môn, tên môn, số bài học, tiến độ, nút **Mở môn học** và hộp thoại **Thêm môn học** (chọn môn phổ thông hoặc tạo môn mới).
+- [x] **Recent documents:** Hiển thị 5 tài liệu gần đây, hỗ trợ tải lên nhanh từ Dashboard hoặc Kho tài liệu và xóa tài liệu demo.
+- [x] **AI suggestions:** Đầy đủ 4 nhóm đề xuất mẫu (*Học tiếp bài dang dở*, *Ôn lại câu chưa nhớ*, *Học bài sắp giảng*, *Gợi ý học 15 phút*) kèm liên kết trực tiếp tới bài học/bộ lọc tương ứng.
+- [x] **Empty states chuẩn hóa có CTA** cho cả trạng thái chưa có môn học và chưa có tài liệu.
+- [x] **Đồng bộ trạng thái demo toàn cục (`DemoStoreProvider` + `localStorage`)** và lưu trạng thái thu gọn Sidebar mà không gây lỗi hydration.

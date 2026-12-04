@@ -20,7 +20,9 @@ export const DEMO_TEACHER: TeacherProfile = {
 export const DEMO_DASHBOARD_STATS: DashboardStats = {
   totalLearnedSentences: 128,
   totalTargetSentences: 240,
+  totalLearnedWords: 342,
   streakDays: 9,
+  totalStudyMinutes: 760,
   weeklyMinutes: 115,
   weeklyGoalMinutes: 150,
   completedLessonsCount: 7,
@@ -43,30 +45,52 @@ export const DEMO_DASHBOARD_STATS: DashboardStats = {
 
 export const DEMO_AI_SUGGESTIONS: AiSuggestion[] = [
   {
-    id: "sug-01",
-    title: "Ôn 5 câu CORE về Thuật toán tìm kiếm",
-    reason: "Dựa trên giáo án Tin học 10 bạn vừa tải lên gần đây.",
+    id: "sug-continue",
+    category: "continue",
+    categoryLabel: "Học tiếp bài dang dở",
+    title: "Tiếp tục bài Vòng lặp trong Python (câu 5/8)",
+    reason:
+      "Bạn đã hoàn thành phần CORE, chỉ còn 3 câu mở rộng để chốt trọn bài giảng Tin học 10.",
     subjectName: "Tin học",
-    level: "CORE",
-    estimatedMinutes: 6,
-    targetHref: "/learning?lesson=lesson-informatics-01&level=CORE",
-  },
-  {
-    id: "sug-02",
-    title: "Luyện nói giải thích Hàm số bậc hai",
-    reason: "Bạn đã hoàn thành phần đọc hiểu, hãy thử nói chậm 3 câu mẫu.",
-    subjectName: "Toán",
     level: "EXPANSION_1",
     estimatedMinutes: 8,
-    targetHref: "/speaking?prompt=speak-02",
+    targetHref:
+      "/learning?lesson=lesson-informatics-01&level=EXPANSION_1&sentence=sent-inf-05",
   },
   {
-    id: "sug-03",
-    title: "Mẫu câu mở đầu tiết học bằng tiếng Anh",
-    reason: "Dễ áp dụng ngay trên lớp chỉ với 3–5 câu ngắn.",
-    subjectName: "English for Teaching",
+    id: "sug-review",
+    category: "review",
+    categoryLabel: "Ôn lại câu chưa nhớ",
+    title: "Ôn nhanh 5 câu chưa đánh dấu thuộc",
+    reason:
+      "Tập trung vào các câu giải thích điều kiện dừng vòng lặp và đồ thị Parabol.",
+    subjectName: "Tin học & Toán",
+    level: "EXPANSION_1",
+    estimatedMinutes: 6,
+    targetHref: "/learning?lesson=lesson-informatics-01&filter=unlearned",
+  },
+  {
+    id: "sug-upcoming",
+    category: "upcoming",
+    categoryLabel: "Học bài sắp giảng",
+    title: "Chuẩn bị bài Hàm số bậc hai và Đồ thị Parabol",
+    reason:
+      "Gợi ý làm quen trước 4 mẫu câu chỉ bảng và mô tả đỉnh parabol cho tiết Toán sắp tới.",
+    subjectName: "Toán",
     level: "CORE",
-    estimatedMinutes: 5,
-    targetHref: "/teaching",
+    estimatedMinutes: 10,
+    targetHref: "/learning?lesson=lesson-math-01&level=CORE",
+  },
+  {
+    id: "sug-15m",
+    category: "quick-15m",
+    categoryLabel: "Gợi ý học 15 phút",
+    title: "Phiên 15 phút: Nghe chậm & Luyện nói đứng lớp",
+    reason:
+      "Kết hợp 10 phút đọc câu mẫu và 5 phút thực hành nói mở đầu tiết học không áp lực.",
+    subjectName: "Luyện nói với AI",
+    level: "CORE",
+    estimatedMinutes: 15,
+    targetHref: "/speaking?prompt=speak-01",
   },
 ];

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Save } from "lucide-react";
+import { RotateCcw, Save } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,29 +17,45 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { SuccessBanner } from "@/components/ui/state-banner";
 import { Switch } from "@/components/ui/switch";
-import type { TeacherProfile } from "@/types";
 
-interface SettingsViewProps {
-  initialProfile: TeacherProfile;
-}
-
-export function SettingsView({ initialProfile }: SettingsViewProps) {
-  const [fullName, setFullName] = useState(initialProfile.fullName);
-  const [roleTitle, setRoleTitle] = useState(initialProfile.roleTitle);
-  const [schoolName, setSchoolName] = useState(initialProfile.schoolName);
+export function SettingsView() {
+  const { teacher, updateTeacherProfile, resetDemoData } = useDemoStore();
+  const [fullName, setFullName] = useState(teacher.fullName);
+  const [roleTitle, setRoleTitle] = useState(teacher.roleTitle);
+  const [schoolName, setSchoolName] = useState(teacher.schoolName);
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(
-    initialProfile.dailyGoalMinutes
+    teacher.dailyGoalMinutes
   );
-  const [speechRate, setSpeechRate] = useState(initialProfile.preferredSpeechRate);
+  const [speechRate, setSpeechRate] = useState(teacher.preferredSpeechRate);
   const [showPhoneticByDefault, setShowPhoneticByDefault] = useState(true);
   const [showVietnameseByDefault, setShowVietnameseByDefault] = useState(true);
   const [dailyReminder, setDailyReminder] = useState(true);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const handleSave = (event: React.FormEvent) => {
     event.preventDefault();
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 3500);
+    updateTeacherProfile({
+      fullName: fullName.trim() || teacher.fullName,
+      roleTitle: roleTitle.trim() || teacher.roleTitle,
+      schoolName: schoolName.trim() || teacher.schoolName,
+      dailyGoalMinutes,
+      preferredSpeechRate: speechRate,
+    });
+    setSavedNotice(
+      "Đã lưu tùy chọn học tập và đồng bộ lên Dashboard (Chế độ Demo)."
+    );
+    window.setTimeout(() => setSavedNotice(null), 3500);
+  };
+
+  const handleResetDemo = () => {
+    resetDemoData();
+    setFullName("Nguyễn Minh Anh");
+    setRoleTitle("Giáo viên Tin học & Toán");
+    setSchoolName("THPT Nguyễn Huệ");
+    setDailyGoalMinutes(15);
+    setSpeechRate(0.9);
+    setSavedNotice("Đã khôi phục toàn bộ dữ liệu mẫu mặc định.");
+    window.setTimeout(() => setSavedNotice(null), 3500);
   };
 
   return (
@@ -56,7 +73,7 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
 
       {savedNotice ? (
         <SuccessBanner
-          title="Đã lưu tùy chọn học tập (Chế độ Demo Giai đoạn 1)"
+          title={savedNotice}
           description="Khi kết nối Supabase ở giai đoạn sau, các thiết lập này sẽ tự động đồng bộ trên mọi thiết bị."
         />
       ) : null}
@@ -72,12 +89,12 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
           <div className="flex items-center gap-4">
             <Avatar className="h-14 w-14">
               <AvatarFallback className="text-base">
-                {initialProfile.avatarInitials}
+                {teacher.avatarInitials}
               </AvatarFallback>
             </Avatar>
             <div>
               <p className="text-sm font-semibold text-slate-900">{fullName}</p>
-              <p className="text-xs text-slate-500">{initialProfile.email}</p>
+              <p className="text-xs text-slate-500">{teacher.email}</p>
             </div>
           </div>
 
@@ -85,7 +102,10 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="full-name" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="full-name"
+                className="text-xs font-medium text-slate-700"
+              >
                 Họ và tên
               </label>
               <Input
@@ -96,7 +116,10 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="role-title" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="role-title"
+                className="text-xs font-medium text-slate-700"
+              >
                 Chuyên môn giảng dạy
               </label>
               <Input
@@ -107,7 +130,10 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
             </div>
 
             <div className="space-y-1.5 sm:col-span-2">
-              <label htmlFor="school-name" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="school-name"
+                className="text-xs font-medium text-slate-700"
+              >
                 Đơn vị công tác
               </label>
               <Input
@@ -130,7 +156,10 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
         <CardContent className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="daily-minutes" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="daily-minutes"
+                className="text-xs font-medium text-slate-700"
+              >
                 Mục tiêu học mỗi ngày
               </label>
               <select
@@ -146,7 +175,10 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="speech-rate" className="text-xs font-medium text-slate-700">
+              <label
+                htmlFor="speech-rate"
+                className="text-xs font-medium text-slate-700"
+              >
                 Tốc độ đọc phát âm mặc định
               </label>
               <select
@@ -213,6 +245,21 @@ export function SettingsView({ initialProfile }: SettingsViewProps) {
               />
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Dữ liệu Demo</CardTitle>
+          <CardDescription>
+            Khôi phục toàn bộ môn học, tài liệu và tiến độ mẫu về trạng thái ban đầu
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button type="button" variant="outline" onClick={handleResetDemo}>
+            <RotateCcw className="h-4 w-4" />
+            Khôi phục dữ liệu mẫu
+          </Button>
         </CardContent>
       </Card>
     </form>

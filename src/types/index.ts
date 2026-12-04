@@ -36,7 +36,12 @@ export interface SubjectItem {
   slug: string;
   name: string;
   englishName: string;
-  category: "khoa-hoc-tu-nhien" | "khoa-hoc-xa-hoi" | "cong-nghe" | "ngon-ngu" | "khac";
+  category:
+    | "khoa-hoc-tu-nhien"
+    | "khoa-hoc-xa-hoi"
+    | "cong-nghe"
+    | "ngon-ngu"
+    | "khac";
   description: string;
   documentCount: number;
   lessonCount: number;
@@ -101,7 +106,15 @@ export interface LessonItem {
   totalSentences: number;
   recommendedLevel: LearningLevel;
   lastStudiedAt: string;
+  lastSentenceId?: string;
   summary: string;
+}
+
+export interface LearningResumeState {
+  lessonId: string;
+  level: LearningLevel;
+  sentenceId: string;
+  sentenceIndex: number;
 }
 
 export interface SpeakingPrompt {
@@ -145,7 +158,9 @@ export interface QuizQuestion {
 export interface DashboardStats {
   totalLearnedSentences: number;
   totalTargetSentences: number;
+  totalLearnedWords: number;
   streakDays: number;
+  totalStudyMinutes: number;
   weeklyMinutes: number;
   weeklyGoalMinutes: number;
   completedLessonsCount: number;
@@ -161,8 +176,16 @@ export interface DashboardStats {
   }[];
 }
 
+export type AiSuggestionCategory =
+  | "continue"
+  | "review"
+  | "upcoming"
+  | "quick-15m";
+
 export interface AiSuggestion {
   id: string;
+  category: AiSuggestionCategory;
+  categoryLabel: string;
   title: string;
   reason: string;
   subjectName: string;

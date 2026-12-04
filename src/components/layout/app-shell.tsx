@@ -1,27 +1,52 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Header } from "@/components/layout/header";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { cn } from "@/lib/utils";
-import type { TeacherProfile } from "@/types";
+
+const SIDEBAR_STORAGE_KEY = "teacher_english_ai_sidebar_collapsed";
 
 interface AppShellProps {
-  teacher: TeacherProfile;
   children: React.ReactNode;
 }
 
-export function AppShell({ teacher, children }: AppShellProps) {
+export function AppShell({ children }: AppShellProps) {
+  const { teacher } = useDemoStore();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === "true") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const handleToggleCollapse = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage access errors
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="min-h-screen bg-slate-50/70">
       <Sidebar
         teacher={teacher}
         collapsed={sidebarCollapsed}
-        onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+        onToggleCollapse={handleToggleCollapse}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />

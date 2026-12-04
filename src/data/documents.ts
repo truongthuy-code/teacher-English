@@ -65,4 +65,20 @@ export const DEMO_DOCUMENTS: DocumentItem[] = [
     summary:
       "Đang hoàn tất phân tích phần EXPANSION 2 & 3 cho chủ đề bảo mật tài khoản và phòng tránh lừa đảo trực tuyến.",
   },
+  {
+    id: "doc-05",
+    title: "Giáo án Thực hành: Mạch điện nối tiếp và song song",
+    fileName: "VatLi11_MachDienThucHanh.docx",
+    fileType: "DOCX",
+    fileSizeLabel: "1.2 MB",
+    subjectId: "sub-physics",
+    subjectName: "Vật lí",
+    gradeLevel: "Lớp 11",
+    uploadedAt: "1 tuần trước",
+    status: "ready",
+    extractedSentences: 16,
+    generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2"],
+    summary:
+      "Hướng dẫn lắp mạch điện an toàn, đọc số đo ampe kế – vôn kế và so sánh cường độ dòng điện.",
+  },
 ];

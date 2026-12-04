@@ -10,7 +10,9 @@ import {
   Plus,
   Search,
 } from "lucide-react";
+import { AddSubjectModal } from "@/components/dashboard/quick-modals";
 import { PageHeader } from "@/components/layout/page-header";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,12 +26,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { EmptyState, SuccessBanner } from "@/components/ui/state-banner";
+import { getSubjectIcon } from "@/lib/subject-icons";
 import { calculatePercent, cn, LEARNING_LEVELS } from "@/lib/utils";
-import type { SubjectItem } from "@/types";
-
-interface SubjectsViewProps {
-  initialSubjects: SubjectItem[];
-}
 
 const FILTER_OPTIONS = [
   { id: "all", label: "Tất cả môn" },
@@ -39,11 +37,12 @@ const FILTER_OPTIONS = [
   { id: "cong-nghe", label: "Công nghệ & Tin học" },
 ] as const;
 
-export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
-  const [subjects, setSubjects] = useState<SubjectItem[]>(initialSubjects);
+export function SubjectsView() {
+  const { subjects, toggleSubject, addCustomSubject } = useDemoStore();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<string>("all");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [addModalOpen, setAddModalOpen] = useState(false);
 
   const selectedCount = useMemo(
     () => subjects.filter((subject) => subject.isSelected).length,
@@ -66,18 +65,15 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
   }, [subjects, search, filter]);
 
   const handleToggleSubject = (subjectId: string) => {
-    setSubjects((prev) =>
-      prev.map((item) => {
-        if (item.id !== subjectId) return item;
-        const nextSelected = !item.isSelected;
-        setFeedback(
-          nextSelected
-            ? `Đã thêm môn ${item.name} vào danh sách giảng dạy của bạn.`
-            : `Đã bỏ chọn môn ${item.name} khỏi danh sách ưu tiên.`
-        );
-        return { ...item, isSelected: nextSelected };
-      })
-    );
+    const target = subjects.find((item) => item.id === subjectId);
+    toggleSubject(subjectId);
+    if (target) {
+      setFeedback(
+        !target.isSelected
+          ? `Đã thêm môn ${target.name} vào danh sách giảng dạy của bạn.`
+          : `Đã bỏ chọn môn ${target.name} khỏi danh sách ưu tiên.`
+      );
+    }
   };
 
   return (
@@ -86,12 +82,22 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
         title="Môn học của tôi"
         description={`Bạn đang chọn ${selectedCount} môn học để AI ưu tiên tạo từ vựng và mẫu câu chuyên môn.`}
         action={
-          <Button asChild>
-            <Link href="/documents">
-              <FileText className="h-4 w-4" />
-              Tải giáo án môn học
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setAddModalOpen(true)}
+            >
+              <Plus className="h-4 w-4" />
+              Thêm môn học
+            </Button>
+            <Button asChild>
+              <Link href="/documents">
+                <FileText className="h-4 w-4" />
+                Tải giáo án
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -138,18 +144,43 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
 
       {filteredSubjects.length === 0 ? (
         <EmptyState
-          title="Không tìm thấy môn học phù hợp"
-          description="Hãy thử từ khóa khác hoặc chuyển về bộ lọc 'Tất cả môn'."
+          title={
+            filter === "selected"
+              ? "Chưa có môn học nào được chọn"
+              : "Không tìm thấy môn học phù hợp"
+          }
+          description={
+            filter === "selected"
+              ? "Bạn chưa tạo môn học nào. Hãy thêm môn học để bắt đầu xây dựng lộ trình tiếng Anh."
+              : "Hãy thử từ khóa khác hoặc chuyển về bộ lọc 'Tất cả môn'."
+          }
           action={
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSearch("");
-                setFilter("all");
-              }}
-            >
-              Đặt lại bộ lọc
-            </Button>
+            filter === "selected" ? (
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button type="button" onClick={() => setAddModalOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  Thêm môn học ngay
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setFilter("all")}
+                >
+                  Xem tất cả môn
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setFilter("all");
+                }}
+              >
+                Đặt lại bộ lọc
+              </Button>
+            )
           }
         />
       ) : (
@@ -160,6 +191,7 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
               subject.totalSentences
             );
             const levelMeta = LEARNING_LEVELS[subject.currentLevel];
+            const Icon = getSubjectIcon(subject.slug);
 
             return (
               <Card
@@ -171,11 +203,16 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
               >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="text-base">{subject.name}</CardTitle>
-                      <CardDescription className="text-xs">
-                        {subject.englishName}
-                      </CardDescription>
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <CardTitle className="text-base">{subject.name}</CardTitle>
+                        <CardDescription className="text-xs">
+                          {subject.englishName}
+                        </CardDescription>
+                      </div>
                     </div>
                     <Badge variant={subject.isSelected ? "default" : "outline"}>
                       {subject.isSelected ? "Đang học" : levelMeta.shortLabel}
@@ -202,7 +239,8 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
                   <div className="space-y-1.5 pt-1">
                     <div className="flex items-center justify-between text-xs text-slate-500">
                       <span>
-                        {subject.documentCount} tài liệu • {subject.lessonCount} bài học
+                        {subject.documentCount} tài liệu • {subject.lessonCount}{" "}
+                        bài học
                       </span>
                       <span className="font-medium text-slate-700">
                         {subject.learnedSentences}/{subject.totalSentences} câu
@@ -232,10 +270,15 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
                     )}
                   </Button>
 
-                  <Button asChild variant="ghost" size="sm" className="text-blue-600">
-                    <Link href="/learning">
+                  <Button
+                    asChild
+                    variant="ghost"
+                    size="sm"
+                    className="text-blue-600"
+                  >
+                    <Link href={`/learning?subject=${subject.id}`}>
                       <BookOpen className="h-3.5 w-3.5" />
-                      Vào học
+                      Mở môn học
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </Button>
@@ -245,6 +288,17 @@ export function SubjectsView({ initialSubjects }: SubjectsViewProps) {
           })}
         </div>
       )}
+
+      <AddSubjectModal
+        open={addModalOpen}
+        subjects={subjects}
+        onClose={() => setAddModalOpen(false)}
+        onToggleSubject={handleToggleSubject}
+        onCreateCustomSubject={(input) => {
+          const created = addCustomSubject(input);
+          setFeedback(`Đã tạo và thêm môn học "${created.name}".`);
+        }}
+      />
     </div>
   );
 }

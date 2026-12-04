@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Bookmark,
@@ -9,11 +9,13 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Filter,
   Lightbulb,
   Mic,
   Volume2,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,36 +28,78 @@ import {
   LEARNING_LEVELS,
   LEARNING_LEVEL_ORDER,
 } from "@/lib/utils";
-import type { LearningLevel, LessonItem, SentenceItem } from "@/types";
+import type { LearningLevel } from "@/types";
 
 interface LearningViewProps {
-  lessons: LessonItem[];
-  initialSentences: SentenceItem[];
   initialLessonId?: string;
+  initialSubjectId?: string;
   initialLevel?: LearningLevel;
+  initialSentenceId?: string;
+  initialFilter?: "all" | "unlearned";
 }
 
 export function LearningView({
-  lessons,
-  initialSentences,
   initialLessonId,
+  initialSubjectId,
   initialLevel,
+  initialSentenceId,
+  initialFilter = "all",
 }: LearningViewProps) {
-  const validInitialLessonId =
-    initialLessonId && lessons.some((l) => l.id === initialLessonId)
-      ? initialLessonId
-      : (lessons[0]?.id ?? "");
+  const {
+    lessons,
+    sentences,
+    resumeState,
+    toggleSentenceLearned,
+    toggleSentenceBookmark,
+    updateResumeState,
+  } = useDemoStore();
 
-  const [selectedLessonId, setSelectedLessonId] = useState<string>(
-    validInitialLessonId
-  );
+  const resolvedLessonId = useMemo(() => {
+    if (initialLessonId && lessons.some((l) => l.id === initialLessonId)) {
+      return initialLessonId;
+    }
+    if (initialSubjectId) {
+      const bySubject = lessons.find((l) => l.subjectId === initialSubjectId);
+      if (bySubject) return bySubject.id;
+    }
+    if (lessons.some((l) => l.id === resumeState.lessonId)) {
+      return resumeState.lessonId;
+    }
+    return lessons[0]?.id ?? "";
+  }, [initialLessonId, initialSubjectId, lessons, resumeState.lessonId]);
+
+  const [selectedLessonId, setSelectedLessonId] =
+    useState<string>(resolvedLessonId);
+
+  const initialSentenceMatch = useMemo(() => {
+    const targetId = initialSentenceId ?? resumeState.sentenceId;
+    return sentences.find(
+      (s) => s.id === targetId && s.lessonId === resolvedLessonId
+    );
+  }, [initialSentenceId, resumeState.sentenceId, sentences, resolvedLessonId]);
+
   const [selectedLevel, setSelectedLevel] = useState<LearningLevel>(
-    initialLevel ?? "CORE"
+    initialLevel ??
+      initialSentenceMatch?.level ??
+      (resolvedLessonId === resumeState.lessonId ? resumeState.level : "CORE")
   );
-  const [sentences, setSentences] = useState<SentenceItem[]>(initialSentences);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [onlyUnlearned, setOnlyUnlearned] = useState(
+    initialFilter === "unlearned"
+  );
+  const [activeIndex, setActiveIndex] = useState<number>(() => {
+    if (!initialSentenceMatch) return 0;
+    const sameLevel = sentences.filter(
+      (s) =>
+        s.lessonId === resolvedLessonId &&
+        s.level === (initialLevel ?? initialSentenceMatch.level)
+    );
+    const idx = sameLevel.findIndex((s) => s.id === initialSentenceMatch.id);
+    return idx >= 0 ? idx : 0;
+  });
   const [showVietnamese, setShowVietnamese] = useState(true);
-  const [speakingRate, setSpeakingRate] = useState<"normal" | "slow" | null>(null);
+  const [speakingRate, setSpeakingRate] = useState<"normal" | "slow" | null>(
+    null
+  );
 
   const currentLesson = useMemo(
     () => lessons.find((l) => l.id === selectedLessonId) ?? lessons[0],
@@ -67,13 +111,33 @@ export function LearningView({
     [sentences, selectedLessonId]
   );
 
-  const levelSentences = useMemo(
-    () => lessonSentences.filter((s) => s.level === selectedLevel),
-    [lessonSentences, selectedLevel]
-  );
+  const levelSentences = useMemo(() => {
+    const byLevel = lessonSentences.filter((s) => s.level === selectedLevel);
+    return onlyUnlearned ? byLevel.filter((s) => !s.isLearned) : byLevel;
+  }, [lessonSentences, selectedLevel, onlyUnlearned]);
 
-  const safeIndex = Math.min(activeIndex, Math.max(0, levelSentences.length - 1));
+  const safeIndex = Math.min(
+    activeIndex,
+    Math.max(0, levelSentences.length - 1)
+  );
   const currentSentence = levelSentences[safeIndex];
+
+  // Sync teacher's resume position into shared store so Dashboard Continue Learning opens right here
+  useEffect(() => {
+    if (!currentSentence) return;
+    updateResumeState({
+      lessonId: selectedLessonId,
+      level: selectedLevel,
+      sentenceId: currentSentence.id,
+      sentenceIndex: safeIndex,
+    });
+  }, [
+    currentSentence,
+    selectedLessonId,
+    selectedLevel,
+    safeIndex,
+    updateResumeState,
+  ]);
 
   const learnedInLesson = lessonSentences.filter((s) => s.isLearned).length;
   const lessonProgressPercent = calculatePercent(
@@ -103,36 +167,32 @@ export function LearningView({
     });
   };
 
-  const handleToggleLearned = (sentenceId: string) => {
-    setSentences((prev) =>
-      prev.map((item) =>
-        item.id === sentenceId ? { ...item, isLearned: !item.isLearned } : item
-      )
-    );
-  };
-
-  const handleToggleBookmark = (sentenceId: string) => {
-    setSentences((prev) =>
-      prev.map((item) =>
-        item.id === sentenceId
-          ? { ...item, isBookmarked: !item.isBookmarked }
-          : item
-      )
-    );
-  };
-
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <PageHeader
         title="Khu vực học tiếng Anh"
-        description="Học nhẹ nhàng từng câu từ giáo án của bạn — tối ưu thao tác một tay trên điện thoại."
+        description="Học nhẹ nhàng từng câu từ giáo án của bạn — vị trí học được tự động lưu cho nút Continue Learning."
         action={
-          <Button asChild variant="outline" size="sm">
-            <Link href="/speaking">
-              <Mic className="h-4 w-4 text-blue-600" />
-              Chuyển sang luyện nói
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant={onlyUnlearned ? "secondary" : "outline"}
+              size="sm"
+              onClick={() => {
+                setOnlyUnlearned((prev) => !prev);
+                setActiveIndex(0);
+              }}
+            >
+              <Filter className="h-3.5 w-3.5" />
+              {onlyUnlearned ? "Đang lọc: Chưa thuộc" : "Chỉ câu chưa nhớ"}
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/speaking">
+                <Mic className="h-4 w-4 text-blue-600" />
+                Luyện nói
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -171,10 +231,13 @@ export function LearningView({
               <p className="text-sm font-semibold text-slate-900">
                 {currentLesson?.title}
               </p>
-              <p className="text-xs text-slate-500">{currentLesson?.englishTitle}</p>
+              <p className="text-xs text-slate-500">
+                {currentLesson?.englishTitle}
+              </p>
             </div>
             <span className="text-xs font-semibold text-blue-700">
-              Đã thuộc {learnedInLesson}/{lessonSentences.length} câu ({lessonProgressPercent}%)
+              Đã thuộc {learnedInLesson}/{lessonSentences.length} câu (
+              {lessonProgressPercent}%)
             </span>
           </div>
           <Progress value={lessonProgressPercent} />
@@ -202,7 +265,9 @@ export function LearningView({
                     <span
                       className={cn(
                         "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
-                        active ? "bg-white/20 text-white" : "bg-white text-slate-500"
+                        active
+                          ? "bg-white/20 text-white"
+                          : "bg-white text-slate-500"
                       )}
                     >
                       {count} câu
@@ -222,16 +287,32 @@ export function LearningView({
           </div>
 
           <p className="rounded-lg bg-blue-50/60 px-3 py-2 text-xs text-blue-900">
-            <span className="font-semibold">{levelMeta.label}:</span> {levelMeta.description}
+            <span className="font-semibold">{levelMeta.label}:</span>{" "}
+            {levelMeta.description}
           </p>
         </CardContent>
       </Card>
 
-      {/* Active Sentence Learning Card (Mobile-first ergonomic layout) */}
+      {/* Active Sentence Learning Card */}
       {!currentSentence ? (
         <EmptyState
-          title="Chưa có câu nào ở cấp độ này"
-          description="Hãy chọn cấp độ khác của bài học để tiếp tục luyện tập."
+          title={
+            onlyUnlearned
+              ? "Bạn đã thuộc hết các câu ở cấp độ này!"
+              : "Chưa có câu nào ở cấp độ này"
+          }
+          description={
+            onlyUnlearned
+              ? "Tuyệt vời! Bạn có thể tắt bộ lọc 'Chỉ câu chưa nhớ' để ôn lại hoặc chuyển sang cấp độ tiếp theo."
+              : "Hãy chọn cấp độ khác của bài học để tiếp tục luyện tập."
+          }
+          action={
+            onlyUnlearned ? (
+              <Button variant="outline" onClick={() => setOnlyUnlearned(false)}>
+                Hiển thị tất cả câu
+              </Button>
+            ) : null
+          }
         />
       ) : (
         <Card className="border-blue-100 shadow-sm">
@@ -268,7 +349,7 @@ export function LearningView({
                   type="button"
                   variant="ghost"
                   size="icon"
-                  onClick={() => handleToggleBookmark(currentSentence.id)}
+                  onClick={() => toggleSentenceBookmark(currentSentence.id)}
                   aria-label="Lưu mẫu câu"
                   className={cn(
                     "h-8 w-8",
@@ -314,7 +395,9 @@ export function LearningView({
                   onClick={() => handlePlayAudio("normal")}
                 >
                   <Volume2 className="h-4 w-4" />
-                  {speakingRate === "normal" ? "Đang đọc..." : "Nghe phát âm chuẩn"}
+                  {speakingRate === "normal"
+                    ? "Đang đọc..."
+                    : "Nghe phát âm chuẩn"}
                 </Button>
                 <Button
                   type="button"
@@ -323,7 +406,9 @@ export function LearningView({
                   onClick={() => handlePlayAudio("slow")}
                 >
                   <Volume2 className="h-4 w-4 text-blue-600" />
-                  {speakingRate === "slow" ? "Đang đọc chậm..." : "Nghe chậm (0.75x)"}
+                  {speakingRate === "slow"
+                    ? "Đang đọc chậm..."
+                    : "Nghe chậm (0.75x)"}
                 </Button>
               </div>
             </div>
@@ -389,7 +474,7 @@ export function LearningView({
                 type="button"
                 variant={currentSentence.isLearned ? "secondary" : "default"}
                 className="w-full sm:w-auto"
-                onClick={() => handleToggleLearned(currentSentence.id)}
+                onClick={() => toggleSentenceLearned(currentSentence.id)}
               >
                 <CheckCircle2 className="h-4 w-4" />
                 {currentSentence.isLearned
