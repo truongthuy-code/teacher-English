@@ -122,6 +122,7 @@ npm run start
    - `supabase/migrations/202612040003_create_documents_and_storage.sql` — bảng `public.documents` + bucket riêng tư `teacher-documents` (giới hạn 15 MB) + Storage Policies chỉ cho phép mỗi giáo viên truy cập thư mục `<auth.uid()>/` của chính mình.
    - `supabase/migrations/202612040004_create_ai_lesson_generator.sql` — các bảng `ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns` liên kết `user_id`, `lesson_id`, `document_id` với RLS nghiêm ngặt.
    - `supabase/migrations/202612040005_create_learning_progress.sql` — bảng `public.sentence_progress` lưu trạng thái học từng câu (`new`, `learning`, `known`, `review_due`), số lần học, số lần trả lời đúng, thời gian học (giây), yêu thích và ghi chú cá nhân có RLS.
+   - `supabase/migrations/202612040006_create_flashcards_quizzes_srs.sql` — 5 bảng `quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress` phục vụ lưu lịch sử làm bài kiểm tra thật và lịch ôn Spaced Repetition SM-2 có RLS.
 
 ### Cấu hình AI Lesson Generator (Server-side)
 
@@ -214,3 +215,12 @@ Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế 
   - *Review mode*: chỉ hiển thị câu chưa nhớ (`learning`) hoặc đến hạn ôn (`review_due`).
 - [x] **Learning Controls & Desktop Keyboard Shortcuts:** Các nút bấm lớn tối ưu di động (*Tôi đã nhớ*, *Chưa nhớ*, *Ôn lại*, *Yêu thích*, *Câu trước*, *Bỏ qua*, *Câu tiếp*) và bộ phím tắt bàn phím (`Space`, `S`, `R`, `←/→`, `1`, `2`, `3`, `F`, `V`, `N`).
 - [x] **Lưu trữ & khôi phục tiến độ khi reload:** Lưu chi tiết theo từng câu (`new`, `learning`, `known`, `review_due`, số lần học, số lần trả lời đúng, thời gian học tính theo giây và ghi chú cá nhân) qua `DemoStoreProvider` (`localStorage`) và sẵn sàng đồng bộ PostgreSQL qua `/api/learning/progress` + `supabase/migrations/202612040005_create_learning_progress.sql`.
+
+### Giai đoạn 8 — Flashcards, Quizzes & Spaced Repetition (Hoàn thành)
+
+- [x] **Hệ thống Flashcards (`/flashcards`) 5 chế độ:** *English → Vietnamese*, *Vietnamese → English*, *Vocabulary*, *Sentence*, *Listening flashcard* tạo trực tiếp từ câu tiếng Anh và từ vựng bài học. Mỗi thẻ có mặt trước/mặt sau, nút nghe chuẩn & chậm (0.7x), nút lật và 3 mức đánh giá SM-2 (*Chưa nhớ*, *Khó nhớ*, *Đã nhớ*).
+- [x] **Quiz Generator (`/quizzes`) 6 dạng câu hỏi & cấu hình linh hoạt:** Chọn Môn học, Bài học, Cấp độ, Số câu hỏi và chọn nhiều trong 6 dạng (*Multiple Choice*, *Fill in the Blank*, *Sentence Ordering*, *Translation Việt → Anh*, *Listening*, *Vocabulary Matching*).
+- [x] **Báo cáo kết quả thật & lịch sử bài làm:** Hiển thị Điểm số, Số câu đúng, Số câu sai, Thời gian làm bài, Danh sách câu chưa nhớ/sai, Giải thích chi tiết từng đáp án và Đề xuất ôn tập cá nhân hóa; tự động lưu lịch sử và đồng bộ câu sai vào lịch ôn SM-2.
+- [x] **Thuật toán Spaced Repetition SM-2 (`src/services/srs/sm2.ts`):** Quản lý 4 trạng thái (`New`, `Learning`, `Review`, `Mastered`), tự động tăng tần suất khi chọn *Chưa nhớ* (+10 phút), ôn sớm khi chọn *Khó nhớ* (+12 giờ) và giãn khoảng cách khi chọn *Đã nhớ* (+1 → +3 → +7 ngày → Mastered).
+- [x] **Daily Review trên Dashboard (`DailyReviewCard`):** Hiển thị trực tiếp số *Câu đến hạn ôn*, *Từ đến hạn ôn*, *Câu khó*, *Câu sai gần đây* cùng nút **"Ôn tập 5 phút"** mở phiên ôn tập ưu tiên có đồng hồ đếm ngược.
+- [x] **Database & API:** Migration `supabase/migrations/202612040006_create_flashcards_quizzes_srs.sql` cho 5 bảng (`quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress`) có RLS nghiêm ngặt, kèm API `/api/quizzes/attempts` và `/api/srs/review`.

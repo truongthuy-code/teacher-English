@@ -10,6 +10,7 @@ const PROTECTED_PREFIXES = [
   "/subjects",
   "/documents",
   "/learning",
+  "/flashcards",
   "/speaking",
   "/teaching",
   "/quizzes",

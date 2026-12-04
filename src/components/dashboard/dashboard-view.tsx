@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { AiAssistantPanel } from "@/components/dashboard/ai-assistant-panel";
 import { AiSuggestionsCard } from "@/components/dashboard/ai-suggestions-card";
 import { DailyLearningCard } from "@/components/dashboard/daily-learning-card";
+import { DailyReviewCard } from "@/components/dashboard/daily-review-card";
 import { GreetingBanner } from "@/components/dashboard/greeting-banner";
 import {
   AddSubjectModal,
@@ -28,6 +29,10 @@ export function DashboardView({ baseSuggestions }: DashboardViewProps) {
     documents,
     lessons,
     sentences,
+    reviewSchedule,
+    vocabularyProgress,
+    quizAttempts,
+    recentWrongSentenceIds,
     stats,
     resumeState,
     toggleSubject,
@@ -128,6 +133,14 @@ export function DashboardView({ baseSuggestions }: DashboardViewProps) {
           remainingSentences={remainingInLesson}
         />
       ) : null}
+
+      {/* 2b. Daily Review (Stage 8 Spaced Repetition) */}
+      <DailyReviewCard
+        reviewSchedule={reviewSchedule}
+        vocabularyProgress={vocabularyProgress}
+        recentWrongSentenceIds={recentWrongSentenceIds}
+        quizAttempts={quizAttempts}
+      />
 
       {/* 3. Learning statistics (5 metrics) */}
       <StatsGrid stats={stats} />

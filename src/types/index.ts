@@ -330,6 +330,134 @@ export interface QuizQuestion {
   explanation: string;
 }
 
+// === Stage 8: Flashcards, Dynamic Quizzes & Spaced Repetition ===
+
+export type FlashcardMode =
+  | "en-to-vi"
+  | "vi-to-en"
+  | "vocabulary"
+  | "sentence"
+  | "listening";
+
+export type SrsStatus = "new" | "learning" | "review" | "mastered";
+
+export type SrsRating = "forgot" | "hard" | "remembered";
+
+export interface ReviewScheduleRecord {
+  id: string;
+  itemType: "sentence" | "vocabulary";
+  itemId: string;
+  lessonId: string;
+  subjectId: string;
+  label: string;
+  meaning: string;
+  phonetic?: string;
+  status: SrsStatus;
+  easeFactor: number;
+  intervalDays: number;
+  repetitions: number;
+  lapses: number;
+  difficultyRating: "normal" | "hard";
+  nextReviewAt: string;
+  lastReviewedAt: string | null;
+  lastOutcome: SrsRating | null;
+}
+
+export interface VocabularyProgressRecord {
+  vocabKey: string;
+  word: string;
+  phonetic: string;
+  meaning: string;
+  partOfSpeech: string;
+  lessonId: string;
+  subjectId: string;
+  sentenceId: string;
+  status: SrsStatus;
+  reviewCount: number;
+  correctCount: number;
+  wrongCount: number;
+  nextReviewAt: string;
+  lastReviewedAt: string | null;
+}
+
+export type DynamicQuizQuestionType =
+  | "multiple_choice"
+  | "fill_blank"
+  | "sentence_ordering"
+  | "translation"
+  | "listening"
+  | "vocabulary_matching";
+
+export interface QuizConfig {
+  subjectId: string; // "all" or subjectId
+  lessonId: string; // "all" or lessonId
+  level: LearningLevel | "all";
+  questionCount: number;
+  questionTypes: DynamicQuizQuestionType[];
+}
+
+export interface VocabularyMatchPair {
+  id: string;
+  word: string;
+  meaning: string;
+  phonetic: string;
+}
+
+export interface GeneratedQuizQuestion {
+  id: string;
+  type: DynamicQuizQuestionType;
+  subjectId: string;
+  subjectName: string;
+  lessonId: string;
+  lessonTitle: string;
+  level: LearningLevel;
+  sourceSentenceId: string;
+  promptVietnamese: string;
+  promptEnglish?: string;
+  audioText?: string;
+  options?: string[];
+  correctAnswer: string;
+  blankSentence?: string;
+  blankHint?: string;
+  wordBank?: string[];
+  shuffledTokens?: string[];
+  matchingPairs?: VocabularyMatchPair[];
+  explanation: string;
+  grammarTip?: string;
+}
+
+export interface QuizAnswerRecord {
+  questionId: string;
+  questionType: DynamicQuizQuestionType;
+  sourceSentenceId: string;
+  lessonId: string;
+  promptVietnamese: string;
+  promptEnglish?: string;
+  userAnswer: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  scorePercent: number;
+  explanation: string;
+}
+
+export interface QuizAttemptRecord {
+  id: string;
+  subjectId: string;
+  subjectName: string;
+  lessonId: string;
+  lessonTitle: string;
+  level: LearningLevel | "all";
+  questionTypes: DynamicQuizQuestionType[];
+  totalQuestions: number;
+  correctCount: number;
+  wrongCount: number;
+  scorePercent: number;
+  durationSeconds: number;
+  completedAt: string;
+  answers: QuizAnswerRecord[];
+  recommendations: string[];
+}
+
 export interface DashboardStats {
   totalLearnedSentences: number;
   totalTargetSentences: number;

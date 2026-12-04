@@ -6,6 +6,7 @@ import {
   FileText,
   GraduationCap,
   Home,
+  Layers,
   Mic,
   Settings,
   type LucideIcon,
@@ -75,6 +76,14 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
     section: "practice",
   },
   {
+    id: "flashcards",
+    label: "Flashcards & Ôn tập",
+    shortLabel: "Flashcards",
+    href: "/flashcards",
+    icon: Layers,
+    section: "practice",
+  },
+  {
     id: "quizzes",
     label: "Kiểm tra",
     shortLabel: "Kiểm tra",
@@ -126,9 +135,13 @@ export const PAGE_TITLE_MAP: Record<string, { title: string; subtitle: string }>
     title: "English for Teaching",
     subtitle: "Mẫu câu tiếng Anh đứng lớp theo từng hoạt động tiết học",
   },
+  "/flashcards": {
+    title: "Flashcards & Ôn tập SM-2",
+    subtitle: "Lật thẻ 5 chế độ, nghe phát âm và ôn tập 5 phút theo lịch lặp lại ngắt quãng",
+  },
   "/quizzes": {
-    title: "Kiểm tra nhanh",
-    subtitle: "Ôn tập ngắn gọn các mẫu câu chuyên môn đã học",
+    title: "Kiểm tra & Đánh giá",
+    subtitle: "Tạo đề kiểm tra 6 dạng câu hỏi, lưu kết quả thật và đồng bộ lịch ôn SM-2",
   },
   "/progress": {
     title: "Tiến độ học tập",

@@ -9,6 +9,12 @@ import {
   useState,
 } from "react";
 import { curriculumService } from "@/services/curriculum/curriculum-service";
+import {
+  buildInitialSrsData,
+  calculateNextSm2Schedule,
+  makeSrsRecordId,
+  makeVocabKey,
+} from "@/services/srs/sm2";
 import type {
   AuthMode,
   CourseItem,
@@ -19,13 +25,17 @@ import type {
   LearningResumeState,
   LessonItem,
   LessonStatus,
+  QuizAttemptRecord,
+  ReviewScheduleRecord,
   SentenceItem,
   SentenceLearningStatus,
   SentenceProgressRecord,
+  SrsRating,
   SubjectIconKey,
   SubjectItem,
   TeacherProfile,
   TopicItem,
+  VocabularyProgressRecord,
 } from "@/types";
 
 const STORAGE_KEY = "teacher_english_ai_stage4_v1";
@@ -39,6 +49,10 @@ interface PersistedDemoPayload {
   lessons: LessonItem[];
   sentences: SentenceItem[];
   sentenceProgress?: Record<string, SentenceProgressRecord>;
+  reviewSchedule?: Record<string, ReviewScheduleRecord>;
+  vocabularyProgress?: Record<string, VocabularyProgressRecord>;
+  quizAttempts?: QuizAttemptRecord[];
+  recentWrongSentenceIds?: string[];
   resumeState: LearningResumeState;
 }
 
@@ -101,6 +115,10 @@ interface DemoStoreContextValue {
   lessons: LessonItem[];
   sentences: SentenceItem[];
   sentenceProgress: Record<string, SentenceProgressRecord>;
+  reviewSchedule: Record<string, ReviewScheduleRecord>;
+  vocabularyProgress: Record<string, VocabularyProgressRecord>;
+  quizAttempts: QuizAttemptRecord[];
+  recentWrongSentenceIds: string[];
   stats: DashboardStats;
   resumeState: LearningResumeState;
   // Subjects CRUD
@@ -165,6 +183,22 @@ interface DemoStoreContextValue {
   ) => void;
   recordSentenceStudyTime: (sentenceId: string, deltaSeconds: number) => void;
   saveSentencePersonalNote: (sentenceId: string, note: string) => void;
+  // Stage 8: Spaced Repetition & Quizzes
+  recordSrsReview: (
+    itemType: "sentence" | "vocabulary",
+    itemId: string,
+    rating: SrsRating,
+    fallbackMeta?: {
+      lessonId?: string;
+      subjectId?: string;
+      label?: string;
+      meaning?: string;
+      phonetic?: string;
+      partOfSpeech?: string;
+      sentenceId?: string;
+    }
+  ) => { updated: ReviewScheduleRecord; intervalLabel: string };
+  saveQuizAttempt: (attempt: QuizAttemptRecord) => Promise<{ ok: boolean; mode: string }>;
   updateResumeState: (next: LearningResumeState) => void;
   updateTeacherProfile: (partial: Partial<TeacherProfile>) => void;
   resetDemoData: () => void;
@@ -273,6 +307,21 @@ export function DemoStoreProvider({
   const [sentenceProgress, setSentenceProgress] = useState<
     Record<string, SentenceProgressRecord>
   >(() => buildDefaultSentenceProgress(initialSentences));
+  const initialSrs = useMemo(
+    () => buildInitialSrsData(initialSentences),
+    [initialSentences]
+  );
+  const [reviewSchedule, setReviewSchedule] = useState<
+    Record<string, ReviewScheduleRecord>
+  >(() => initialSrs.reviewSchedule);
+  const [vocabularyProgress, setVocabularyProgress] = useState<
+    Record<string, VocabularyProgressRecord>
+  >(() => initialSrs.vocabularyProgress);
+  const [quizAttempts, setQuizAttempts] = useState<QuizAttemptRecord[]>([]);
+  const [recentWrongSentenceIds, setRecentWrongSentenceIds] = useState<string[]>([
+    "sent-inf-07",
+    "sent-math-03",
+  ]);
   const [resumeState, setResumeState] =
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
@@ -322,6 +371,35 @@ export function DemoStoreProvider({
           setSentenceProgress(defaultProgress);
         }
 
+        const defaultSrs = buildInitialSrsData(loadedSentences);
+        if (parsed.reviewSchedule && typeof parsed.reviewSchedule === "object") {
+          setReviewSchedule({
+            ...defaultSrs.reviewSchedule,
+            ...parsed.reviewSchedule,
+          });
+        } else {
+          setReviewSchedule(defaultSrs.reviewSchedule);
+        }
+
+        if (
+          parsed.vocabularyProgress &&
+          typeof parsed.vocabularyProgress === "object"
+        ) {
+          setVocabularyProgress({
+            ...defaultSrs.vocabularyProgress,
+            ...parsed.vocabularyProgress,
+          });
+        } else {
+          setVocabularyProgress(defaultSrs.vocabularyProgress);
+        }
+
+        if (Array.isArray(parsed.quizAttempts)) {
+          setQuizAttempts(parsed.quizAttempts);
+        }
+        if (Array.isArray(parsed.recentWrongSentenceIds)) {
+          setRecentWrongSentenceIds(parsed.recentWrongSentenceIds);
+        }
+
         if (parsed.resumeState) setResumeState(parsed.resumeState);
       }
     } catch {
@@ -343,6 +421,10 @@ export function DemoStoreProvider({
         lessons: rawLessons,
         sentences,
         sentenceProgress,
+        reviewSchedule,
+        vocabularyProgress,
+        quizAttempts,
+        recentWrongSentenceIds,
         resumeState,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -360,6 +442,10 @@ export function DemoStoreProvider({
     rawLessons,
     sentences,
     sentenceProgress,
+    reviewSchedule,
+    vocabularyProgress,
+    quizAttempts,
+    recentWrongSentenceIds,
     resumeState,
   ]);
 
@@ -859,6 +945,16 @@ export function DemoStoreProvider({
         const otherLessons = prev.filter((s) => s.lessonId !== lessonId);
         return [...otherLessons, ...newSentences];
       });
+      // Register newly generated sentences & vocabulary into Spaced Repetition schedules
+      const seededSrs = buildInitialSrsData(newSentences);
+      setReviewSchedule((prev) => ({
+        ...seededSrs.reviewSchedule,
+        ...prev,
+      }));
+      setVocabularyProgress((prev) => ({
+        ...seededSrs.vocabularyProgress,
+        ...prev,
+      }));
       setRawLessons((prev) =>
         prev.map((l) =>
           l.id === lessonId
@@ -1105,6 +1201,216 @@ export function DemoStoreProvider({
     [sentenceProgress, syncProgressToServer]
   );
 
+  const recordSrsReview = useCallback(
+    (
+      itemType: "sentence" | "vocabulary",
+      itemId: string,
+      rating: SrsRating,
+      fallbackMeta?: {
+        lessonId?: string;
+        subjectId?: string;
+        label?: string;
+        meaning?: string;
+        phonetic?: string;
+        partOfSpeech?: string;
+        sentenceId?: string;
+      }
+    ): { updated: ReviewScheduleRecord; intervalLabel: string } => {
+      const srsId = makeSrsRecordId(itemType, itemId);
+      const existing = reviewSchedule[srsId];
+      const matchedSentence =
+        itemType === "sentence"
+          ? sentences.find((s) => s.id === itemId)
+          : sentences.find((s) => s.id === fallbackMeta?.sentenceId);
+
+      const baseRecord: ReviewScheduleRecord = existing ?? {
+        id: srsId,
+        itemType,
+        itemId,
+        lessonId: fallbackMeta?.lessonId ?? matchedSentence?.lessonId ?? "",
+        subjectId: fallbackMeta?.subjectId ?? matchedSentence?.subjectId ?? "",
+        label: fallbackMeta?.label ?? matchedSentence?.english ?? itemId,
+        meaning: fallbackMeta?.meaning ?? matchedSentence?.vietnamese ?? "",
+        phonetic: fallbackMeta?.phonetic ?? matchedSentence?.phoneticHint,
+        status: "new",
+        easeFactor: 2.5,
+        intervalDays: 0,
+        repetitions: 0,
+        lapses: 0,
+        difficultyRating: "normal",
+        nextReviewAt: new Date().toISOString(),
+        lastReviewedAt: null,
+        lastOutcome: null,
+      };
+
+      const { updated, intervalLabel } = calculateNextSm2Schedule(
+        baseRecord,
+        rating
+      );
+
+      setReviewSchedule((prev) => ({
+        ...prev,
+        [srsId]: updated,
+      }));
+
+      let updatedVocabPayload: VocabularyProgressRecord | undefined;
+
+      if (itemType === "vocabulary") {
+        const existingVocab = vocabularyProgress[itemId];
+        const nextVocab: VocabularyProgressRecord = {
+          vocabKey: itemId,
+          word: existingVocab?.word ?? fallbackMeta?.label ?? updated.label,
+          phonetic:
+            existingVocab?.phonetic ??
+            fallbackMeta?.phonetic ??
+            updated.phonetic ??
+            "",
+          meaning:
+            existingVocab?.meaning ?? fallbackMeta?.meaning ?? updated.meaning,
+          partOfSpeech:
+            existingVocab?.partOfSpeech ?? fallbackMeta?.partOfSpeech ?? "từ vựng",
+          lessonId: existingVocab?.lessonId ?? updated.lessonId,
+          subjectId: existingVocab?.subjectId ?? updated.subjectId,
+          sentenceId: existingVocab?.sentenceId ?? fallbackMeta?.sentenceId ?? "",
+          status: updated.status,
+          reviewCount: (existingVocab?.reviewCount ?? 0) + 1,
+          correctCount:
+            (existingVocab?.correctCount ?? 0) + (rating === "remembered" ? 1 : 0),
+          wrongCount:
+            (existingVocab?.wrongCount ?? 0) + (rating === "forgot" ? 1 : 0),
+          nextReviewAt: updated.nextReviewAt,
+          lastReviewedAt: updated.lastReviewedAt,
+        };
+        updatedVocabPayload = nextVocab;
+        setVocabularyProgress((prev) => ({
+          ...prev,
+          [itemId]: nextVocab,
+        }));
+      } else {
+        // Keep SentenceProgress & SentenceItem.isLearned synchronized with Flashcard/SRS outcomes
+        const mappedStatus: SentenceLearningStatus =
+          rating === "remembered"
+            ? "known"
+            : rating === "hard"
+              ? "review_due"
+              : "learning";
+        updateSentenceStatus(itemId, mappedStatus, {
+          incrementStudy: true,
+          incrementCorrect: rating === "remembered",
+        });
+
+        if (rating === "forgot") {
+          setRecentWrongSentenceIds((prev) =>
+            [itemId, ...prev.filter((id) => id !== itemId)].slice(0, 15)
+          );
+        } else if (rating === "remembered") {
+          setRecentWrongSentenceIds((prev) => prev.filter((id) => id !== itemId));
+        }
+      }
+
+      // Sync to server API cleanly (Supabase upsert or Demo endpoint check)
+      void fetch("/api/srs/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schedule: updated,
+          vocabularyProgress: updatedVocabPayload,
+        }),
+      }).catch(() => {
+        // Non-blocking
+      });
+
+      return { updated, intervalLabel };
+    },
+    [reviewSchedule, vocabularyProgress, sentences, updateSentenceStatus]
+  );
+
+  const saveQuizAttempt = useCallback(
+    async (
+      attempt: QuizAttemptRecord
+    ): Promise<{ ok: boolean; mode: string }> => {
+      setQuizAttempts((prev) => [attempt, ...prev].slice(0, 50));
+
+      // Update recent wrong sentences & feed results into SM-2 Spaced Repetition
+      const wrongIds = attempt.answers
+        .filter((a) => !a.isCorrect && a.sourceSentenceId)
+        .map((a) => a.sourceSentenceId);
+
+      if (wrongIds.length > 0) {
+        setRecentWrongSentenceIds((prev) => {
+          const merged = [...wrongIds, ...prev];
+          return Array.from(new Set(merged)).slice(0, 15);
+        });
+      }
+
+      // Feed quiz answers into SM-2 schedule (wrong -> forgot, correct -> remembered)
+      const now = new Date();
+      setReviewSchedule((prev) => {
+        const next = { ...prev };
+        for (const ans of attempt.answers) {
+          if (!ans.sourceSentenceId) continue;
+          const srsId = makeSrsRecordId("sentence", ans.sourceSentenceId);
+          const sent = sentences.find((s) => s.id === ans.sourceSentenceId);
+          const existing = next[srsId] ?? {
+            id: srsId,
+            itemType: "sentence" as const,
+            itemId: ans.sourceSentenceId,
+            lessonId: ans.lessonId || sent?.lessonId || "",
+            subjectId: sent?.subjectId || attempt.subjectId,
+            label: sent?.english || ans.correctAnswer,
+            meaning: sent?.vietnamese || ans.promptVietnamese,
+            phonetic: sent?.phoneticHint,
+            status: "new" as const,
+            easeFactor: 2.5,
+            intervalDays: 0,
+            repetitions: 0,
+            lapses: 0,
+            difficultyRating: "normal" as const,
+            nextReviewAt: now.toISOString(),
+            lastReviewedAt: null,
+            lastOutcome: null,
+          };
+          const { updated } = calculateNextSm2Schedule(
+            existing,
+            ans.isCorrect ? "remembered" : "forgot",
+            now
+          );
+          next[srsId] = updated;
+
+          // Also update vocabulary_progress for vocabulary_matching answers
+          if (ans.questionType === "vocabulary_matching" && sent) {
+            for (const v of sent.keyVocabulary) {
+              const vKey = makeVocabKey(sent.lessonId, v.word);
+              const vSrsId = makeSrsRecordId("vocabulary", vKey);
+              const vExist = next[vSrsId];
+              if (vExist) {
+                next[vSrsId] = calculateNextSm2Schedule(
+                  vExist,
+                  ans.isCorrect ? "remembered" : "forgot",
+                  now
+                ).updated;
+              }
+            }
+          }
+        }
+        return next;
+      });
+
+      try {
+        const res = await fetch("/api/quizzes/attempts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(attempt),
+        });
+        const data = (await res.json()) as { ok?: boolean; mode?: string };
+        return { ok: Boolean(res.ok && data.ok), mode: data.mode ?? authMode };
+      } catch {
+        return { ok: true, mode: authMode };
+      }
+    },
+    [sentences, authMode]
+  );
+
   const updateResumeState = useCallback((next: LearningResumeState) => {
     setResumeState((prev) => {
       if (
@@ -1135,6 +1441,11 @@ export function DemoStoreProvider({
     setRawLessons(initialLessons);
     setSentences(initialSentences);
     setSentenceProgress(buildDefaultSentenceProgress(initialSentences));
+    const resetSrs = buildInitialSrsData(initialSentences);
+    setReviewSchedule(resetSrs.reviewSchedule);
+    setVocabularyProgress(resetSrs.vocabularyProgress);
+    setQuizAttempts([]);
+    setRecentWrongSentenceIds(["sent-inf-07", "sent-math-03"]);
     setResumeState(DEFAULT_RESUME_STATE);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1162,6 +1473,10 @@ export function DemoStoreProvider({
       lessons,
       sentences,
       sentenceProgress,
+      reviewSchedule,
+      vocabularyProgress,
+      quizAttempts,
+      recentWrongSentenceIds,
       stats,
       resumeState,
       toggleSubject,
@@ -1193,6 +1508,8 @@ export function DemoStoreProvider({
       recordSentencePractice,
       recordSentenceStudyTime,
       saveSentencePersonalNote,
+      recordSrsReview,
+      saveQuizAttempt,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,
@@ -1207,6 +1524,10 @@ export function DemoStoreProvider({
       lessons,
       sentences,
       sentenceProgress,
+      reviewSchedule,
+      vocabularyProgress,
+      quizAttempts,
+      recentWrongSentenceIds,
       stats,
       resumeState,
       toggleSubject,
@@ -1238,6 +1559,8 @@ export function DemoStoreProvider({
       recordSentencePractice,
       recordSentenceStudyTime,
       saveSentencePersonalNote,
+      recordSrsReview,
+      saveQuizAttempt,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,
