@@ -8,39 +8,127 @@ import {
   useMemo,
   useState,
 } from "react";
+import { curriculumService } from "@/services/curriculum/curriculum-service";
 import type {
   AuthMode,
+  CourseItem,
   DashboardStats,
   DocumentItem,
+  EducationLevel,
+  LearningLevel,
   LearningResumeState,
   LessonItem,
+  LessonStatus,
   SentenceItem,
+  SubjectIconKey,
   SubjectItem,
   TeacherProfile,
+  TopicItem,
 } from "@/types";
 
-const STORAGE_KEY = "teacher_english_ai_stage2_v1";
+const STORAGE_KEY = "teacher_english_ai_stage4_v1";
 
 interface PersistedDemoPayload {
   teacher: TeacherProfile;
   subjects: SubjectItem[];
+  courses: CourseItem[];
+  topics: TopicItem[];
   documents: DocumentItem[];
+  lessons: LessonItem[];
   sentences: SentenceItem[];
   resumeState: LearningResumeState;
+}
+
+export interface CreateSubjectInput {
+  name: string;
+  englishName: string;
+  iconKey?: SubjectIconKey;
+  educationLevel?: EducationLevel;
+  category?: SubjectItem["category"];
+  description?: string;
+}
+
+export interface UpdateSubjectInput {
+  name: string;
+  englishName: string;
+  iconKey: SubjectIconKey;
+  educationLevel: EducationLevel;
+  category: SubjectItem["category"];
+  description: string;
+}
+
+export interface CreateCourseInput {
+  subjectId: string;
+  title: string;
+  description: string;
+  gradeLevel: string;
+  isActive?: boolean;
+}
+
+export interface CreateTopicInput {
+  courseId: string;
+  subjectId: string;
+  title: string;
+  description: string;
+}
+
+export interface CreateLessonInput {
+  subjectId: string;
+  courseId: string;
+  topicId: string;
+  title: string;
+  englishTitle: string;
+  description: string;
+  objectives: string[];
+  content: string;
+  keywords: string[];
+  relatedDocumentIds: string[];
+  status: LessonStatus;
+  recommendedLevel: LearningLevel;
+  estimatedMinutes: number;
 }
 
 interface DemoStoreContextValue {
   authMode: AuthMode;
   teacher: TeacherProfile;
   subjects: SubjectItem[];
+  courses: CourseItem[];
+  topics: TopicItem[];
   documents: DocumentItem[];
   lessons: LessonItem[];
   sentences: SentenceItem[];
   stats: DashboardStats;
   resumeState: LearningResumeState;
+  // Subjects CRUD
   toggleSubject: (subjectId: string) => void;
   setSelectedSubjectIds: (subjectIds: string[]) => void;
-  addCustomSubject: (input: { name: string; englishName: string }) => SubjectItem;
+  addCustomSubject: (input: CreateSubjectInput) => SubjectItem;
+  updateSubject: (subjectId: string, input: UpdateSubjectInput) => void;
+  deleteSubject: (subjectId: string) => void;
+  // Courses CRUD & Ordering
+  createCourse: (input: CreateCourseInput) => CourseItem;
+  updateCourse: (
+    courseId: string,
+    partial: Partial<Pick<CourseItem, "title" | "description" | "gradeLevel" | "isActive">>
+  ) => void;
+  deleteCourse: (courseId: string) => void;
+  reorderCourses: (subjectId: string, orderedIds: string[]) => void;
+  setActiveCourse: (subjectId: string, courseId: string) => void;
+  // Topics CRUD & Ordering
+  createTopic: (input: CreateTopicInput) => TopicItem;
+  updateTopic: (
+    topicId: string,
+    partial: Partial<Pick<TopicItem, "title" | "description">>
+  ) => void;
+  deleteTopic: (topicId: string) => void;
+  reorderTopics: (courseId: string, orderedIds: string[]) => void;
+  // Lessons CRUD & Ordering
+  createLesson: (input: CreateLessonInput) => LessonItem;
+  updateLesson: (lessonId: string, partial: Partial<CreateLessonInput>) => void;
+  deleteLesson: (lessonId: string) => void;
+  reorderLessons: (topicId: string, orderedIds: string[]) => void;
+  updateLessonStatus: (lessonId: string, status: LessonStatus) => void;
+  // Documents & Learning
   addDocument: (doc: DocumentItem) => void;
   removeDocument: (docId: string) => void;
   toggleSentenceLearned: (sentenceId: string) => void;
@@ -56,6 +144,8 @@ interface DemoStoreProviderProps {
   authMode: AuthMode;
   initialTeacher: TeacherProfile;
   initialSubjects: SubjectItem[];
+  initialCourses: CourseItem[];
+  initialTopics: TopicItem[];
   initialDocuments: DocumentItem[];
   initialLessons: LessonItem[];
   initialSentences: SentenceItem[];
@@ -70,10 +160,30 @@ const DEFAULT_RESUME_STATE: LearningResumeState = {
   sentenceIndex: 1,
 };
 
+function todayShortVi(): string {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, "0");
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}/${now.getFullYear()}`;
+}
+
+function slugifyName(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || "mon-hoc-khac"
+  );
+}
+
 export function DemoStoreProvider({
   authMode,
   initialTeacher,
   initialSubjects,
+  initialCourses,
+  initialTopics,
   initialDocuments,
   initialLessons,
   initialSentences,
@@ -81,14 +191,16 @@ export function DemoStoreProvider({
   children,
 }: DemoStoreProviderProps) {
   const [teacher, setTeacher] = useState<TeacherProfile>(initialTeacher);
-  const [subjects, setSubjects] = useState<SubjectItem[]>(initialSubjects);
+  const [rawSubjects, setRawSubjects] = useState<SubjectItem[]>(initialSubjects);
+  const [courses, setCourses] = useState<CourseItem[]>(initialCourses);
+  const [topics, setTopics] = useState<TopicItem[]>(initialTopics);
   const [documents, setDocuments] = useState<DocumentItem[]>(initialDocuments);
+  const [rawLessons, setRawLessons] = useState<LessonItem[]>(initialLessons);
   const [sentences, setSentences] = useState<SentenceItem[]>(initialSentences);
   const [resumeState, setResumeState] =
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
 
-  // Hydrate persisted demo state ONLY in demo mode (never overwrite authenticated Supabase user profile)
   useEffect(() => {
     if (authMode === "supabase") {
       setHydrated(true);
@@ -99,16 +211,17 @@ export function DemoStoreProvider({
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedDemoPayload>;
-        if (parsed.teacher) {
-          setTeacher((prev) => ({ ...prev, ...parsed.teacher }));
-        }
-        if (Array.isArray(parsed.subjects)) setSubjects(parsed.subjects);
+        if (parsed.teacher) setTeacher((prev) => ({ ...prev, ...parsed.teacher }));
+        if (Array.isArray(parsed.subjects)) setRawSubjects(parsed.subjects);
+        if (Array.isArray(parsed.courses)) setCourses(parsed.courses);
+        if (Array.isArray(parsed.topics)) setTopics(parsed.topics);
         if (Array.isArray(parsed.documents)) setDocuments(parsed.documents);
+        if (Array.isArray(parsed.lessons)) setRawLessons(parsed.lessons);
         if (Array.isArray(parsed.sentences)) setSentences(parsed.sentences);
         if (parsed.resumeState) setResumeState(parsed.resumeState);
       }
     } catch {
-      // Ignore malformed localStorage state and keep defaults
+      // Ignore malformed persisted data
     } finally {
       setHydrated(true);
     }
@@ -119,28 +232,47 @@ export function DemoStoreProvider({
     try {
       const payload: PersistedDemoPayload = {
         teacher,
-        subjects,
+        subjects: rawSubjects,
+        courses,
+        topics,
         documents,
+        lessons: rawLessons,
         sentences,
         resumeState,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota errors
+      // Ignore quota errors
     }
-  }, [authMode, hydrated, teacher, subjects, documents, sentences, resumeState]);
-
-  const initialLearnedCount = useMemo(
-    () => initialSentences.filter((s) => s.isLearned).length,
-    [initialSentences]
-  );
+  }, [
+    authMode,
+    hydrated,
+    teacher,
+    rawSubjects,
+    courses,
+    topics,
+    documents,
+    rawLessons,
+    sentences,
+    resumeState,
+  ]);
 
   const lessons = useMemo<LessonItem[]>(() => {
-    return initialLessons.map((lesson) => {
+    return rawLessons.map((lesson) => {
       const lessonSentences = sentences.filter((s) => s.lessonId === lesson.id);
-      if (lessonSentences.length === 0) return lesson;
-      const completed = lessonSentences.filter((s) => s.isLearned).length;
       const isCurrentResume = resumeState.lessonId === lesson.id;
+      if (lessonSentences.length === 0) {
+        return {
+          ...lesson,
+          recommendedLevel: isCurrentResume
+            ? resumeState.level
+            : lesson.recommendedLevel,
+          lastSentenceId: isCurrentResume
+            ? resumeState.sentenceId
+            : lesson.lastSentenceId,
+        };
+      }
+      const completed = lessonSentences.filter((s) => s.isLearned).length;
       return {
         ...lesson,
         completedSentences: completed,
@@ -153,7 +285,26 @@ export function DemoStoreProvider({
           : lesson.lastSentenceId,
       };
     });
-  }, [initialLessons, sentences, resumeState]);
+  }, [rawLessons, sentences, resumeState]);
+
+  const subjects = useMemo<SubjectItem[]>(() => {
+    return rawSubjects.map((sub) => {
+      const subCourses = courses.filter((c) => c.subjectId === sub.id);
+      const subLessons = lessons.filter((l) => l.subjectId === sub.id);
+      const subDocs = documents.filter((d) => d.subjectId === sub.id);
+      return {
+        ...sub,
+        courseCount: subCourses.length,
+        lessonCount: subLessons.length,
+        documentCount: Math.max(subDocs.length, sub.documentCount),
+      };
+    });
+  }, [rawSubjects, courses, lessons, documents]);
+
+  const initialLearnedCount = useMemo(
+    () => initialSentences.filter((s) => s.isLearned).length,
+    [initialSentences]
+  );
 
   const stats = useMemo<DashboardStats>(() => {
     const currentLearnedCount = sentences.filter((s) => s.isLearned).length;
@@ -167,6 +318,10 @@ export function DemoStoreProvider({
       .reduce((acc, s) => acc + Math.max(2, s.keyVocabulary.length + 1), 0);
     const deltaWords = currentVocabCount - initialVocabCount;
 
+    const completedLessonsLive = lessons.filter(
+      (l) => l.status === "completed"
+    ).length;
+
     return {
       ...initialStats,
       totalLearnedSentences: Math.max(
@@ -177,22 +332,40 @@ export function DemoStoreProvider({
         0,
         initialStats.totalLearnedWords + deltaWords
       ),
+      completedLessonsCount: Math.max(
+        initialStats.completedLessonsCount,
+        completedLessonsLive
+      ),
     };
-  }, [initialStats, initialLearnedCount, initialSentences, sentences]);
+  }, [initialStats, initialLearnedCount, initialSentences, sentences, lessons]);
 
-  const toggleSubject = useCallback((subjectId: string) => {
-    setSubjects((prev) => {
-      const next = prev.map((item) =>
-        item.id === subjectId ? { ...item, isSelected: !item.isSelected } : item
-      );
-      const nextIds = next.filter((s) => s.isSelected).map((s) => s.id);
-      setTeacher((t) => ({ ...t, activeSubjectIds: nextIds }));
-      return next;
-    });
-  }, []);
+  // === SUBJECTS CRUD ===
+  const toggleSubject = useCallback(
+    (subjectId: string) => {
+      setRawSubjects((prev) => {
+        const next = prev.map((item) =>
+          item.id === subjectId
+            ? { ...item, isSelected: !item.isSelected }
+            : item
+        );
+        const target = next.find((s) => s.id === subjectId);
+        if (target) {
+          void curriculumService.update(authMode, "subject", subjectId, {
+            ...target,
+          });
+        }
+        setTeacher((t) => ({
+          ...t,
+          activeSubjectIds: next.filter((s) => s.isSelected).map((s) => s.id),
+        }));
+        return next;
+      });
+    },
+    [authMode]
+  );
 
   const setSelectedSubjectIds = useCallback((subjectIds: string[]) => {
-    setSubjects((prev) =>
+    setRawSubjects((prev) =>
       prev.map((item) => ({
         ...item,
         isSelected: subjectIds.includes(item.id),
@@ -206,43 +379,343 @@ export function DemoStoreProvider({
   }, []);
 
   const addCustomSubject = useCallback(
-    ({ name, englishName }: { name: string; englishName: string }) => {
-      const slug = name
-        .toLowerCase()
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
-
+    (input: CreateSubjectInput): SubjectItem => {
+      const cleanName = input.name.trim();
       const newSubject: SubjectItem = {
-        id: `sub-custom-${Date.now()}`,
-        slug: slug || "mon-hoc-khac",
-        name: name.trim(),
-        englishName: englishName.trim() || "Custom Subject",
-        category: "khac",
+        id: `sub-${Date.now()}`,
+        slug: slugifyName(cleanName),
+        name: cleanName,
+        englishName: input.englishName.trim() || "Custom Subject",
+        iconKey: input.iconKey ?? "sparkles",
+        category: input.category ?? "khac",
+        educationLevel: input.educationLevel ?? teacher.educationLevel,
         description:
-          "Môn học chuyên đề do giáo viên tự thêm để xây dựng kho từ vựng tiếng Anh riêng.",
+          input.description?.trim() ||
+          "Môn học do giáo viên tạo để tổ chức khóa học, chủ đề và bài học tiếng Anh chuyên môn.",
+        courseCount: 0,
         documentCount: 0,
-        lessonCount: 1,
+        lessonCount: 0,
         learnedSentences: 0,
-        totalSentences: 16,
+        totalSentences: 20,
         currentLevel: "CORE",
         isSelected: true,
-        sampleTopics: ["Từ vựng chuyên đề", "Câu giao tiếp lớp học"],
+        sampleTopics: ["Chủ đề nền tảng", "Từ vựng chuyên môn"],
+        createdAt: todayShortVi(),
       };
-      setSubjects((prev) => [newSubject, ...prev]);
+      setRawSubjects((prev) => [newSubject, ...prev]);
       setTeacher((t) => ({
         ...t,
         activeSubjectIds: [newSubject.id, ...t.activeSubjectIds],
       }));
+      void curriculumService.create(authMode, "subject", { ...newSubject });
       return newSubject;
     },
-    []
+    [authMode, teacher.educationLevel]
   );
 
+  const updateSubject = useCallback(
+    (subjectId: string, input: UpdateSubjectInput) => {
+      setRawSubjects((prev) =>
+        prev.map((sub) =>
+          sub.id === subjectId
+            ? {
+                ...sub,
+                name: input.name.trim() || sub.name,
+                englishName: input.englishName.trim() || sub.englishName,
+                iconKey: input.iconKey,
+                educationLevel: input.educationLevel,
+                category: input.category,
+                description: input.description.trim(),
+              }
+            : sub
+        )
+      );
+      void curriculumService.update(authMode, "subject", subjectId, { ...input });
+    },
+    [authMode]
+  );
+
+  const deleteSubject = useCallback(
+    (subjectId: string) => {
+      setRawSubjects((prev) => prev.filter((sub) => sub.id !== subjectId));
+      setCourses((prev) => prev.filter((c) => c.subjectId !== subjectId));
+      setTopics((prev) => prev.filter((t) => t.subjectId !== subjectId));
+      setRawLessons((prev) => prev.filter((l) => l.subjectId !== subjectId));
+      setTeacher((t) => ({
+        ...t,
+        activeSubjectIds: t.activeSubjectIds.filter((id) => id !== subjectId),
+      }));
+      void curriculumService.remove(authMode, "subject", subjectId);
+    },
+    [authMode]
+  );
+
+  // === COURSES CRUD & ORDERING ===
+  const createCourse = useCallback(
+    (input: CreateCourseInput): CourseItem => {
+      const siblingCount = courses.filter(
+        (c) => c.subjectId === input.subjectId
+      ).length;
+      const shouldBeActive = Boolean(input.isActive) || siblingCount === 0;
+      const newCourse: CourseItem = {
+        id: `course-${Date.now()}`,
+        subjectId: input.subjectId,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        gradeLevel: input.gradeLevel.trim() || "THPT",
+        orderIndex: siblingCount,
+        isActive: shouldBeActive,
+        createdAt: todayShortVi(),
+      };
+
+      setCourses((prev) => {
+        const updated = shouldBeActive
+          ? prev.map((c) =>
+              c.subjectId === input.subjectId ? { ...c, isActive: false } : c
+            )
+          : prev;
+        return [...updated, newCourse];
+      });
+      void curriculumService.create(authMode, "course", { ...newCourse });
+      return newCourse;
+    },
+    [authMode, courses]
+  );
+
+  const updateCourse = useCallback(
+    (
+      courseId: string,
+      partial: Partial<Pick<CourseItem, "title" | "description" | "gradeLevel" | "isActive">>
+    ) => {
+      setCourses((prev) => {
+        const target = prev.find((c) => c.id === courseId);
+        return prev.map((c) => {
+          if (c.id === courseId) {
+            return { ...c, ...partial };
+          }
+          if (
+            partial.isActive &&
+            target &&
+            c.subjectId === target.subjectId
+          ) {
+            return { ...c, isActive: false };
+          }
+          return c;
+        });
+      });
+      void curriculumService.update(authMode, "course", courseId, { ...partial });
+    },
+    [authMode]
+  );
+
+  const deleteCourse = useCallback(
+    (courseId: string) => {
+      setCourses((prev) => prev.filter((c) => c.id !== courseId));
+      setTopics((prev) => prev.filter((t) => t.courseId !== courseId));
+      setRawLessons((prev) => prev.filter((l) => l.courseId !== courseId));
+      void curriculumService.remove(authMode, "course", courseId);
+    },
+    [authMode]
+  );
+
+  const reorderCourses = useCallback(
+    (subjectId: string, orderedIds: string[]) => {
+      setCourses((prev) =>
+        prev.map((c) => {
+          if (c.subjectId !== subjectId) return c;
+          const nextIdx = orderedIds.indexOf(c.id);
+          return nextIdx >= 0 ? { ...c, orderIndex: nextIdx } : c;
+        })
+      );
+      void curriculumService.reorder(authMode, "course", orderedIds);
+    },
+    [authMode]
+  );
+
+  const setActiveCourse = useCallback(
+    (subjectId: string, courseId: string) => {
+      setCourses((prev) =>
+        prev.map((c) =>
+          c.subjectId === subjectId
+            ? { ...c, isActive: c.id === courseId }
+            : c
+        )
+      );
+      void curriculumService.setActiveCourse(authMode, courseId, subjectId);
+    },
+    [authMode]
+  );
+
+  // === TOPICS CRUD & ORDERING ===
+  const createTopic = useCallback(
+    (input: CreateTopicInput): TopicItem => {
+      const siblingCount = topics.filter(
+        (t) => t.courseId === input.courseId
+      ).length;
+      const newTopic: TopicItem = {
+        id: `topic-${Date.now()}`,
+        courseId: input.courseId,
+        subjectId: input.subjectId,
+        title: input.title.trim(),
+        description: input.description.trim(),
+        orderIndex: siblingCount,
+        createdAt: todayShortVi(),
+      };
+      setTopics((prev) => [...prev, newTopic]);
+      void curriculumService.create(authMode, "topic", { ...newTopic });
+      return newTopic;
+    },
+    [authMode, topics]
+  );
+
+  const updateTopic = useCallback(
+    (
+      topicId: string,
+      partial: Partial<Pick<TopicItem, "title" | "description">>
+    ) => {
+      setTopics((prev) =>
+        prev.map((t) => (t.id === topicId ? { ...t, ...partial } : t))
+      );
+      void curriculumService.update(authMode, "topic", topicId, { ...partial });
+    },
+    [authMode]
+  );
+
+  const deleteTopic = useCallback(
+    (topicId: string) => {
+      setTopics((prev) => prev.filter((t) => t.id !== topicId));
+      setRawLessons((prev) => prev.filter((l) => l.topicId !== topicId));
+      void curriculumService.remove(authMode, "topic", topicId);
+    },
+    [authMode]
+  );
+
+  const reorderTopics = useCallback(
+    (courseId: string, orderedIds: string[]) => {
+      setTopics((prev) =>
+        prev.map((t) => {
+          if (t.courseId !== courseId) return t;
+          const nextIdx = orderedIds.indexOf(t.id);
+          return nextIdx >= 0 ? { ...t, orderIndex: nextIdx } : t;
+        })
+      );
+      void curriculumService.reorder(authMode, "topic", orderedIds);
+    },
+    [authMode]
+  );
+
+  // === LESSONS CRUD & ORDERING ===
+  const createLesson = useCallback(
+    (input: CreateLessonInput): LessonItem => {
+      const sub = rawSubjects.find((s) => s.id === input.subjectId);
+      const siblingCount = rawLessons.filter(
+        (l) => l.topicId === input.topicId
+      ).length;
+      const firstDoc = documents.find((d) =>
+        input.relatedDocumentIds.includes(d.id)
+      );
+
+      const newLesson: LessonItem = {
+        id: `lesson-${Date.now()}`,
+        title: input.title.trim(),
+        englishTitle: input.englishTitle.trim() || input.title.trim(),
+        subjectId: input.subjectId,
+        subjectName: sub?.name ?? "Môn học",
+        courseId: input.courseId,
+        topicId: input.topicId,
+        documentId: firstDoc?.id ?? "",
+        documentTitle: firstDoc?.title ?? "",
+        relatedDocumentIds: input.relatedDocumentIds,
+        description: input.description.trim(),
+        objectives: input.objectives,
+        content: input.content.trim(),
+        keywords: input.keywords,
+        status: input.status,
+        orderIndex: siblingCount,
+        estimatedMinutes: input.estimatedMinutes || 10,
+        completedSentences: 0,
+        totalSentences: 0,
+        recommendedLevel: input.recommendedLevel,
+        lastStudiedAt:
+          input.status === "not_started" ? "Chưa học" : "Hôm nay",
+        summary: input.description.trim(),
+        createdAt: todayShortVi(),
+      };
+
+      setRawLessons((prev) => [...prev, newLesson]);
+      void curriculumService.create(authMode, "lesson", { ...newLesson });
+      return newLesson;
+    },
+    [authMode, rawSubjects, rawLessons, documents]
+  );
+
+  const updateLesson = useCallback(
+    (lessonId: string, partial: Partial<CreateLessonInput>) => {
+      setRawLessons((prev) =>
+        prev.map((l) => {
+          if (l.id !== lessonId) return l;
+          const firstDoc = partial.relatedDocumentIds
+            ? documents.find((d) => partial.relatedDocumentIds?.includes(d.id))
+            : undefined;
+          return {
+            ...l,
+            ...partial,
+            documentId: firstDoc ? firstDoc.id : l.documentId,
+            documentTitle: firstDoc ? firstDoc.title : l.documentTitle,
+            summary: partial.description ?? l.summary,
+          };
+        })
+      );
+      void curriculumService.update(authMode, "lesson", lessonId, { ...partial });
+    },
+    [authMode, documents]
+  );
+
+  const deleteLesson = useCallback(
+    (lessonId: string) => {
+      setRawLessons((prev) => prev.filter((l) => l.id !== lessonId));
+      void curriculumService.remove(authMode, "lesson", lessonId);
+    },
+    [authMode]
+  );
+
+  const reorderLessons = useCallback(
+    (topicId: string, orderedIds: string[]) => {
+      setRawLessons((prev) =>
+        prev.map((l) => {
+          if (l.topicId !== topicId) return l;
+          const nextIdx = orderedIds.indexOf(l.id);
+          return nextIdx >= 0 ? { ...l, orderIndex: nextIdx } : l;
+        })
+      );
+      void curriculumService.reorder(authMode, "lesson", orderedIds);
+    },
+    [authMode]
+  );
+
+  const updateLessonStatus = useCallback(
+    (lessonId: string, status: LessonStatus) => {
+      setRawLessons((prev) =>
+        prev.map((l) =>
+          l.id === lessonId
+            ? {
+                ...l,
+                status,
+                lastStudiedAt:
+                  status === "not_started" ? "Chưa học" : "Hôm nay",
+              }
+            : l
+        )
+      );
+      void curriculumService.update(authMode, "lesson", lessonId, { status });
+    },
+    [authMode]
+  );
+
+  // === DOCUMENTS & LEARNING ===
   const addDocument = useCallback((doc: DocumentItem) => {
     setDocuments((prev) => [doc, ...prev]);
-    setSubjects((prev) =>
+    setRawSubjects((prev) =>
       prev.map((sub) =>
         sub.id === doc.subjectId
           ? { ...sub, documentCount: sub.documentCount + 1, isSelected: true }
@@ -296,8 +769,11 @@ export function DemoStoreProvider({
 
   const resetDemoData = useCallback(() => {
     setTeacher(initialTeacher);
-    setSubjects(initialSubjects);
+    setRawSubjects(initialSubjects);
+    setCourses(initialCourses);
+    setTopics(initialTopics);
     setDocuments(initialDocuments);
+    setRawLessons(initialLessons);
     setSentences(initialSentences);
     setResumeState(DEFAULT_RESUME_STATE);
     try {
@@ -305,13 +781,23 @@ export function DemoStoreProvider({
     } catch {
       // Ignore storage error
     }
-  }, [initialTeacher, initialSubjects, initialDocuments, initialSentences]);
+  }, [
+    initialTeacher,
+    initialSubjects,
+    initialCourses,
+    initialTopics,
+    initialDocuments,
+    initialLessons,
+    initialSentences,
+  ]);
 
   const value = useMemo<DemoStoreContextValue>(
     () => ({
       authMode,
       teacher,
       subjects,
+      courses,
+      topics,
       documents,
       lessons,
       sentences,
@@ -320,6 +806,22 @@ export function DemoStoreProvider({
       toggleSubject,
       setSelectedSubjectIds,
       addCustomSubject,
+      updateSubject,
+      deleteSubject,
+      createCourse,
+      updateCourse,
+      deleteCourse,
+      reorderCourses,
+      setActiveCourse,
+      createTopic,
+      updateTopic,
+      deleteTopic,
+      reorderTopics,
+      createLesson,
+      updateLesson,
+      deleteLesson,
+      reorderLessons,
+      updateLessonStatus,
       addDocument,
       removeDocument,
       toggleSentenceLearned,
@@ -332,6 +834,8 @@ export function DemoStoreProvider({
       authMode,
       teacher,
       subjects,
+      courses,
+      topics,
       documents,
       lessons,
       sentences,
@@ -340,6 +844,22 @@ export function DemoStoreProvider({
       toggleSubject,
       setSelectedSubjectIds,
       addCustomSubject,
+      updateSubject,
+      deleteSubject,
+      createCourse,
+      updateCourse,
+      deleteCourse,
+      reorderCourses,
+      setActiveCourse,
+      createTopic,
+      updateTopic,
+      deleteTopic,
+      reorderTopics,
+      createLesson,
+      updateLesson,
+      deleteLesson,
+      reorderLessons,
+      updateLessonStatus,
       addDocument,
       removeDocument,
       toggleSentenceLearned,

@@ -88,18 +88,35 @@ export interface SupabaseProfileRow {
   updated_at: string;
 }
 
+export type SubjectIconKey =
+  | "laptop"
+  | "calculator"
+  | "atom"
+  | "flask"
+  | "dna"
+  | "book"
+  | "landmark"
+  | "globe"
+  | "languages"
+  | "wrench"
+  | "scale"
+  | "sparkles";
+
 export interface SubjectItem {
   id: string;
   slug: string;
   name: string;
   englishName: string;
+  iconKey: SubjectIconKey;
   category:
     | "khoa-hoc-tu-nhien"
     | "khoa-hoc-xa-hoi"
     | "cong-nghe"
     | "ngon-ngu"
     | "khac";
+  educationLevel: EducationLevel;
   description: string;
+  courseCount: number;
   documentCount: number;
   lessonCount: number;
   learnedSentences: number;
@@ -107,7 +124,31 @@ export interface SubjectItem {
   currentLevel: LearningLevel;
   isSelected: boolean;
   sampleTopics: string[];
+  createdAt: string;
 }
+
+export interface CourseItem {
+  id: string;
+  subjectId: string;
+  title: string;
+  description: string;
+  gradeLevel: string;
+  orderIndex: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface TopicItem {
+  id: string;
+  courseId: string;
+  subjectId: string;
+  title: string;
+  description: string;
+  orderIndex: number;
+  createdAt: string;
+}
+
+export type LessonStatus = "not_started" | "in_progress" | "completed";
 
 export type DocumentFileType = "PDF" | "DOCX" | "PPTX" | "TXT";
 export type DocumentStatus = "ready" | "processing" | "draft";
@@ -156,8 +197,17 @@ export interface LessonItem {
   englishTitle: string;
   subjectId: string;
   subjectName: string;
+  courseId: string;
+  topicId: string;
   documentId: string;
   documentTitle: string;
+  relatedDocumentIds: string[];
+  description: string;
+  objectives: string[];
+  content: string;
+  keywords: string[];
+  status: LessonStatus;
+  orderIndex: number;
   estimatedMinutes: number;
   completedSentences: number;
   totalSentences: number;
@@ -165,6 +215,7 @@ export interface LessonItem {
   lastStudiedAt: string;
   lastSentenceId?: string;
   summary: string;
+  createdAt: string;
 }
 
 export interface LearningResumeState {

@@ -53,7 +53,7 @@ import type {
   TeacherProfile,
 } from "@/types";
 
-const DEMO_STORE_KEY = "teacher_english_ai_stage2_v1";
+const DEMO_STORE_KEY = "teacher_english_ai_stage4_v1";
 const DEMO_DRAFT_KEY = "teacher_english_ai_onboarding_draft";
 
 const STEPS = [

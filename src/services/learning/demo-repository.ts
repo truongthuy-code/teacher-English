@@ -1,3 +1,4 @@
+import { DEMO_COURSES, DEMO_TOPICS } from "@/data/curriculum";
 import { DEMO_DOCUMENTS } from "@/data/documents";
 import { DEMO_LESSONS, DEMO_SENTENCES } from "@/data/lessons";
 import { DEMO_QUIZ_QUESTIONS } from "@/data/quizzes";
@@ -11,6 +12,7 @@ import {
 import { DEMO_TEACHING_PHRASES } from "@/data/teaching-phrases";
 import type {
   AiSuggestion,
+  CourseItem,
   DashboardStats,
   DocumentItem,
   LessonItem,
@@ -20,11 +22,12 @@ import type {
   SubjectItem,
   TeacherProfile,
   TeachingPhrase,
+  TopicItem,
 } from "@/types";
 
 /**
- * Data access layer for Stage 1 (backed by structured demo data).
- * Keeping reads behind repository functions makes swapping to Supabase in Stage 2+ straightforward.
+ * Separated local/mock data layer for Stage 1–4.
+ * When Supabase credentials are configured, server API routes and Supabase queries take over cleanly.
  */
 export const learningRepository = {
   getTeacherProfile(): TeacherProfile {
@@ -38,6 +41,12 @@ export const learningRepository = {
   },
   getSubjects(): SubjectItem[] {
     return DEMO_SUBJECTS;
+  },
+  getCourses(): CourseItem[] {
+    return DEMO_COURSES;
+  },
+  getTopics(): TopicItem[] {
+    return DEMO_TOPICS;
   },
   getDocuments(): DocumentItem[] {
     return DEMO_DOCUMENTS;

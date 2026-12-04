@@ -116,9 +116,9 @@ npm run start
    NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
    NEXT_PUBLIC_SITE_URL=http://localhost:3000
    ```
-3. Mở **SQL Editor** trên Supabase Dashboard và chạy tệp migration:
-   - `supabase/migrations/202612040001_create_profiles.sql`
-   Migration này tạo bảng `public.profiles` liên kết `id -> auth.users(id) on delete cascade`, trigger tự tạo hồ sơ khi user đăng ký (`handle_new_user`), trigger tự cập nhật `updated_at`, và bật **Row Level Security (`ENABLE` + `FORCE ROW LEVEL SECURITY`)** với policy `auth.uid() = id` cho `SELECT`, `INSERT`, `UPDATE`.
+3. Mở **SQL Editor** trên Supabase Dashboard và chạy lần lượt các tệp migration:
+   - `supabase/migrations/202612040001_create_profiles.sql` — bảng `public.profiles` + trigger tạo hồ sơ & RLS `auth.uid() = id`.
+   - `supabase/migrations/202612040002_create_curriculum.sql` — các bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` liên kết `user_id -> auth.users(id)` với RLS nghiêm ngặt.
 4. Vào **Authentication → URL Configuration**:
    - **Site URL:** `http://localhost:3000` (hoặc domain Vercel của bạn)
    - **Redirect URLs:** thêm `http://localhost:3000/auth/callback`
@@ -155,3 +155,11 @@ npm run start
 - [x] Hoàn thiện quy trình **Onboarding giáo viên 6 bước (`/onboarding`)**: Thông tin giáo viên → Môn học (chọn nhiều) → Trình độ tiếng Anh (7 mức từ Beginner – Mất gốc đến C1 & chưa biết) → Mục tiêu (7 mục tiêu chọn nhiều) → Thời gian học (5/10/15/20/30 phút) → Hoàn tất & gợi ý bắt đầu.
 - [x] Nâng cấp trang **Hồ sơ giáo viên & Cài đặt (`/settings`)** cho phép chỉnh sửa tên, môn học, cấp học, trường học, quốc gia, trình độ, mục tiêu, thời gian học, ngôn ngữ giao diện và giọng đọc mong muốn (có nghe thử).
 - [x] Thiết kế Database migration & **Row Level Security (RLS)** tại `supabase/migrations/202612040001_create_profiles.sql` và API `/api/profile` đảm bảo mỗi người dùng chỉ truy cập được hồ sơ của chính mình.
+
+### Giai đoạn 4 — Quản lý Môn học, Khóa học, Chủ đề & Bài học (Hoàn thành)
+
+- [x] **My Subjects (`/subjects`):** Đầy đủ CRUD (Tạo / Sửa / Xóa / Mở môn học / Xem tiến độ) với card hiển thị tên, icon chọn trực quan, mô tả, cấp học, số khóa học, số bài học và ngày tạo.
+- [x] **Subject Detail (`/subjects/[subjectId]`):** Hiển thị thông tin môn học, quản lý khóa học (tạo, sửa, xóa, sắp xếp thứ tự, đánh dấu khóa học đang học), cây nội dung theo chủ đề (thêm/sửa/xóa/sắp xếp, thu gọn/mở rộng), danh sách bài học hỗ trợ **drag-and-drop** + nút mũi tên, xem chi tiết bài học, tiến độ và tài liệu liên quan.
+- [x] **Lesson Management:** Hỗ trợ thêm/sửa/xóa bài học thủ công đầy đủ thông tin (tên bài, mô tả, mục tiêu, nội dung, từ khóa, tài liệu liên quan, trạng thái học, thứ tự bài).
+- [x] **Dữ liệu mẫu Tin học THPT (`Tin học 11 – Kết nối tri thức`):** Đầy đủ 5 chủ đề (*Hệ điều hành*, *Mạng máy tính*, *Internet*, *An toàn thông tin*, *Ứng dụng Tin học*) cùng bài học mẫu cho Tin học 10, Toán 10, Vật lí 10; dễ dàng tạo thêm môn học bất kỳ.
+- [x] **Database & Service Layer:** Migration `supabase/migrations/202612040002_create_curriculum.sql` cho 5 bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` có RLS `auth.uid() = user_id`, API `/api/curriculum` và lớp service `curriculumService` tách biệt khỏi UI.

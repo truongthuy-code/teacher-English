@@ -14,6 +14,8 @@ export default async function AppGroupLayout({
   const authMode = getAuthMode();
   let teacher = learningRepository.getTeacherProfile();
   let subjects = learningRepository.getSubjects();
+  const courses = learningRepository.getCourses();
+  const topics = learningRepository.getTopics();
   const documents = learningRepository.getDocuments();
   const lessons = learningRepository.getLessons();
   const sentences = learningRepository.getSentences();
@@ -51,6 +53,8 @@ export default async function AppGroupLayout({
       authMode={authMode}
       initialTeacher={teacher}
       initialSubjects={subjects}
+      initialCourses={courses}
+      initialTopics={topics}
       initialDocuments={documents}
       initialLessons={lessons}
       initialSentences={sentences}

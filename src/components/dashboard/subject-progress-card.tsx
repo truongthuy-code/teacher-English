@@ -117,7 +117,7 @@ export function SubjectProgressCard({
                     size="sm"
                     className="mt-4 w-full justify-between bg-white hover:border-blue-200 hover:text-blue-700"
                   >
-                    <Link href={`/learning?subject=${subject.id}`}>
+                    <Link href={`/subjects/${subject.id}`}>
                       <span className="inline-flex items-center gap-1.5">
                         <BookOpen className="h-3.5 w-3.5 text-blue-600" />
                         Mở môn học
