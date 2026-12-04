@@ -20,6 +20,8 @@ import type {
   LessonItem,
   LessonStatus,
   SentenceItem,
+  SentenceLearningStatus,
+  SentenceProgressRecord,
   SubjectIconKey,
   SubjectItem,
   TeacherProfile,
@@ -36,6 +38,7 @@ interface PersistedDemoPayload {
   documents: DocumentItem[];
   lessons: LessonItem[];
   sentences: SentenceItem[];
+  sentenceProgress?: Record<string, SentenceProgressRecord>;
   resumeState: LearningResumeState;
 }
 
@@ -97,6 +100,7 @@ interface DemoStoreContextValue {
   documents: DocumentItem[];
   lessons: LessonItem[];
   sentences: SentenceItem[];
+  sentenceProgress: Record<string, SentenceProgressRecord>;
   stats: DashboardStats;
   resumeState: LearningResumeState;
   // Subjects CRUD
@@ -138,6 +142,29 @@ interface DemoStoreContextValue {
   ) => void;
   toggleSentenceLearned: (sentenceId: string) => void;
   toggleSentenceBookmark: (sentenceId: string) => void;
+  getSentenceProgress: (
+    sentenceId: string,
+    lessonId?: string
+  ) => SentenceProgressRecord;
+  updateSentenceStatus: (
+    sentenceId: string,
+    status: SentenceLearningStatus,
+    options?: {
+      incrementStudy?: boolean;
+      incrementCorrect?: boolean;
+      addSeconds?: number;
+    }
+  ) => void;
+  recordSentencePractice: (
+    sentenceId: string,
+    options: {
+      isCorrect?: boolean;
+      addSeconds?: number;
+      nextStatus?: SentenceLearningStatus;
+    }
+  ) => void;
+  recordSentenceStudyTime: (sentenceId: string, deltaSeconds: number) => void;
+  saveSentencePersonalNote: (sentenceId: string, note: string) => void;
   updateResumeState: (next: LearningResumeState) => void;
   updateTeacherProfile: (partial: Partial<TeacherProfile>) => void;
   resetDemoData: () => void;
@@ -183,6 +210,47 @@ function slugifyName(name: string): string {
   );
 }
 
+function buildDefaultSentenceProgress(
+  sentences: SentenceItem[]
+): Record<string, SentenceProgressRecord> {
+  const map: Record<string, SentenceProgressRecord> = {};
+  for (const s of sentences) {
+    let status: SentenceLearningStatus = s.isLearned ? "known" : "new";
+    if (s.id === "sent-inf-05") status = "learning";
+    if (s.id === "sent-inf-07") status = "review_due";
+
+    map[s.id] = {
+      sentenceId: s.id,
+      lessonId: s.lessonId,
+      status,
+      studyCount: s.isLearned ? 2 : status === "new" ? 0 : 1,
+      correctCount: s.isLearned ? 2 : 0,
+      studyTimeSeconds: s.isLearned ? 45 : status === "new" ? 0 : 20,
+      lastStudiedAt:
+        s.isLearned || status !== "new" ? "2026-12-03T14:00:00.000Z" : null,
+      personalNote: "",
+    };
+  }
+  return map;
+}
+
+function createEmptyProgressRecord(
+  sentenceId: string,
+  lessonId: string,
+  isLearned = false
+): SentenceProgressRecord {
+  return {
+    sentenceId,
+    lessonId,
+    status: isLearned ? "known" : "new",
+    studyCount: isLearned ? 1 : 0,
+    correctCount: isLearned ? 1 : 0,
+    studyTimeSeconds: 0,
+    lastStudiedAt: null,
+    personalNote: "",
+  };
+}
+
 export function DemoStoreProvider({
   authMode,
   initialTeacher,
@@ -202,6 +270,9 @@ export function DemoStoreProvider({
   const [documents, setDocuments] = useState<DocumentItem[]>(initialDocuments);
   const [rawLessons, setRawLessons] = useState<LessonItem[]>(initialLessons);
   const [sentences, setSentences] = useState<SentenceItem[]>(initialSentences);
+  const [sentenceProgress, setSentenceProgress] = useState<
+    Record<string, SentenceProgressRecord>
+  >(() => buildDefaultSentenceProgress(initialSentences));
   const [resumeState, setResumeState] =
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
@@ -222,7 +293,35 @@ export function DemoStoreProvider({
         if (Array.isArray(parsed.topics)) setTopics(parsed.topics);
         if (Array.isArray(parsed.documents)) setDocuments(parsed.documents);
         if (Array.isArray(parsed.lessons)) setRawLessons(parsed.lessons);
-        if (Array.isArray(parsed.sentences)) setSentences(parsed.sentences);
+
+        const initialMap = new Map(initialSentences.map((s) => [s.id, s]));
+        let loadedSentences = initialSentences;
+        if (Array.isArray(parsed.sentences)) {
+          // Backfill new Stage 7 metadata fields (sentencePattern, usageContext, teacherNote) for previously cached demo sentences
+          loadedSentences = parsed.sentences.map((s) => {
+            const seed = initialMap.get(s.id);
+            if (!seed) return s;
+            return {
+              ...seed,
+              ...s,
+              sentencePattern: s.sentencePattern ?? seed.sentencePattern,
+              usageContext: s.usageContext ?? seed.usageContext,
+              teacherNote: s.teacherNote ?? seed.teacherNote,
+            };
+          });
+          setSentences(loadedSentences);
+        }
+
+        const defaultProgress = buildDefaultSentenceProgress(loadedSentences);
+        if (parsed.sentenceProgress && typeof parsed.sentenceProgress === "object") {
+          setSentenceProgress({
+            ...defaultProgress,
+            ...parsed.sentenceProgress,
+          });
+        } else {
+          setSentenceProgress(defaultProgress);
+        }
+
         if (parsed.resumeState) setResumeState(parsed.resumeState);
       }
     } catch {
@@ -230,7 +329,7 @@ export function DemoStoreProvider({
     } finally {
       setHydrated(true);
     }
-  }, [authMode]);
+  }, [authMode, initialSentences]);
 
   useEffect(() => {
     if (!hydrated || authMode === "supabase") return;
@@ -243,6 +342,7 @@ export function DemoStoreProvider({
         documents,
         lessons: rawLessons,
         sentences,
+        sentenceProgress,
         resumeState,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -259,6 +359,7 @@ export function DemoStoreProvider({
     documents,
     rawLessons,
     sentences,
+    sentenceProgress,
     resumeState,
   ]);
 
@@ -327,6 +428,16 @@ export function DemoStoreProvider({
       (l) => l.status === "completed"
     ).length;
 
+    const initialSeededSeconds = initialSentences.filter((s) => s.isLearned).length * 45;
+    const totalProgressSeconds = Object.values(sentenceProgress).reduce(
+      (sum, rec) => sum + (rec.studyTimeSeconds || 0),
+      0
+    );
+    const extraMinutes = Math.max(
+      0,
+      Math.floor((totalProgressSeconds - initialSeededSeconds) / 60)
+    );
+
     return {
       ...initialStats,
       totalLearnedSentences: Math.max(
@@ -337,12 +448,21 @@ export function DemoStoreProvider({
         0,
         initialStats.totalLearnedWords + deltaWords
       ),
+      totalStudyMinutes: initialStats.totalStudyMinutes + extraMinutes,
+      weeklyMinutes: initialStats.weeklyMinutes + extraMinutes,
       completedLessonsCount: Math.max(
         initialStats.completedLessonsCount,
         completedLessonsLive
       ),
     };
-  }, [initialStats, initialLearnedCount, initialSentences, sentences, lessons]);
+  }, [
+    initialStats,
+    initialLearnedCount,
+    initialSentences,
+    sentences,
+    sentenceProgress,
+    lessons,
+  ]);
 
   // === SUBJECTS CRUD ===
   const toggleSubject = useCallback(
@@ -756,23 +876,234 @@ export function DemoStoreProvider({
     []
   );
 
-  const toggleSentenceLearned = useCallback((sentenceId: string) => {
-    setSentences((prev) =>
-      prev.map((item) =>
-        item.id === sentenceId ? { ...item, isLearned: !item.isLearned } : item
-      )
-    );
-  }, []);
+  const syncProgressToServer = useCallback(
+    (record: SentenceProgressRecord, isFavorite?: boolean) => {
+      if (authMode !== "supabase") return;
+      void fetch("/api/learning/progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...record,
+          isFavorite,
+        }),
+      }).catch(() => {
+        // Non-blocking background sync
+      });
+    },
+    [authMode]
+  );
 
-  const toggleSentenceBookmark = useCallback((sentenceId: string) => {
-    setSentences((prev) =>
-      prev.map((item) =>
-        item.id === sentenceId
-          ? { ...item, isBookmarked: !item.isBookmarked }
-          : item
-      )
-    );
-  }, []);
+  const getSentenceProgress = useCallback(
+    (sentenceId: string, lessonId?: string): SentenceProgressRecord => {
+      const existing = sentenceProgress[sentenceId];
+      if (existing) return existing;
+      const target = sentences.find((s) => s.id === sentenceId);
+      return createEmptyProgressRecord(
+        sentenceId,
+        lessonId ?? target?.lessonId ?? "",
+        target?.isLearned ?? false
+      );
+    },
+    [sentenceProgress, sentences]
+  );
+
+  const updateSentenceStatus = useCallback(
+    (
+      sentenceId: string,
+      status: SentenceLearningStatus,
+      options?: {
+        incrementStudy?: boolean;
+        incrementCorrect?: boolean;
+        addSeconds?: number;
+      }
+    ) => {
+      const target = sentences.find((s) => s.id === sentenceId);
+      const lessonId = target?.lessonId ?? "";
+      const nowIso = new Date().toISOString();
+
+      setSentences((prev) =>
+        prev.map((item) =>
+          item.id === sentenceId
+            ? { ...item, isLearned: status === "known" }
+            : item
+        )
+      );
+
+      setSentenceProgress((prev) => {
+        const current =
+          prev[sentenceId] ??
+          createEmptyProgressRecord(sentenceId, lessonId, target?.isLearned);
+        const updated: SentenceProgressRecord = {
+          ...current,
+          lessonId: current.lessonId || lessonId,
+          status,
+          studyCount:
+            current.studyCount + (options?.incrementStudy === false ? 0 : 1),
+          correctCount:
+            current.correctCount + (options?.incrementCorrect ? 1 : 0),
+          studyTimeSeconds:
+            current.studyTimeSeconds + Math.max(0, options?.addSeconds ?? 0),
+          lastStudiedAt: nowIso,
+        };
+        syncProgressToServer(updated, target?.isBookmarked);
+        return {
+          ...prev,
+          [sentenceId]: updated,
+        };
+      });
+
+      if (lessonId) {
+        setRawLessons((prev) =>
+          prev.map((l) =>
+            l.id === lessonId
+              ? {
+                  ...l,
+                  status: l.status === "not_started" ? "in_progress" : l.status,
+                  lastStudiedAt: "Hôm nay",
+                }
+              : l
+          )
+        );
+      }
+    },
+    [sentences, syncProgressToServer]
+  );
+
+  const recordSentencePractice = useCallback(
+    (
+      sentenceId: string,
+      options: {
+        isCorrect?: boolean;
+        addSeconds?: number;
+        nextStatus?: SentenceLearningStatus;
+      }
+    ) => {
+      const target = sentences.find((s) => s.id === sentenceId);
+      const lessonId = target?.lessonId ?? "";
+      const nowIso = new Date().toISOString();
+
+      if (options.nextStatus) {
+        setSentences((prev) =>
+          prev.map((item) =>
+            item.id === sentenceId
+              ? { ...item, isLearned: options.nextStatus === "known" }
+              : item
+          )
+        );
+      }
+
+      setSentenceProgress((prev) => {
+        const current =
+          prev[sentenceId] ??
+          createEmptyProgressRecord(sentenceId, lessonId, target?.isLearned);
+        const resolvedStatus: SentenceLearningStatus =
+          options.nextStatus ??
+          (current.status === "new"
+            ? options.isCorrect
+              ? "learning"
+              : "review_due"
+            : current.status);
+        const updated: SentenceProgressRecord = {
+          ...current,
+          lessonId: current.lessonId || lessonId,
+          status: resolvedStatus,
+          studyCount: current.studyCount + 1,
+          correctCount: current.correctCount + (options.isCorrect ? 1 : 0),
+          studyTimeSeconds:
+            current.studyTimeSeconds + Math.max(0, options.addSeconds ?? 0),
+          lastStudiedAt: nowIso,
+        };
+        syncProgressToServer(updated, target?.isBookmarked);
+        return {
+          ...prev,
+          [sentenceId]: updated,
+        };
+      });
+    },
+    [sentences, syncProgressToServer]
+  );
+
+  const recordSentenceStudyTime = useCallback(
+    (sentenceId: string, deltaSeconds: number) => {
+      const cleanDelta = Math.floor(deltaSeconds);
+      if (cleanDelta <= 0) return;
+      const target = sentences.find((s) => s.id === sentenceId);
+      const lessonId = target?.lessonId ?? "";
+
+      setSentenceProgress((prev) => {
+        const current =
+          prev[sentenceId] ??
+          createEmptyProgressRecord(sentenceId, lessonId, target?.isLearned);
+        const updated: SentenceProgressRecord = {
+          ...current,
+          lessonId: current.lessonId || lessonId,
+          studyTimeSeconds: current.studyTimeSeconds + cleanDelta,
+          lastStudiedAt: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          [sentenceId]: updated,
+        };
+      });
+    },
+    [sentences]
+  );
+
+  const saveSentencePersonalNote = useCallback(
+    (sentenceId: string, note: string) => {
+      const target = sentences.find((s) => s.id === sentenceId);
+      const lessonId = target?.lessonId ?? "";
+
+      setSentenceProgress((prev) => {
+        const current =
+          prev[sentenceId] ??
+          createEmptyProgressRecord(sentenceId, lessonId, target?.isLearned);
+        const updated: SentenceProgressRecord = {
+          ...current,
+          lessonId: current.lessonId || lessonId,
+          personalNote: note,
+        };
+        syncProgressToServer(updated, target?.isBookmarked);
+        return {
+          ...prev,
+          [sentenceId]: updated,
+        };
+      });
+    },
+    [sentences, syncProgressToServer]
+  );
+
+  const toggleSentenceLearned = useCallback(
+    (sentenceId: string) => {
+      const target = sentences.find((s) => s.id === sentenceId);
+      const nextStatus: SentenceLearningStatus = target?.isLearned
+        ? "learning"
+        : "known";
+      updateSentenceStatus(sentenceId, nextStatus, {
+        incrementStudy: true,
+        incrementCorrect: nextStatus === "known",
+      });
+    },
+    [sentences, updateSentenceStatus]
+  );
+
+  const toggleSentenceBookmark = useCallback(
+    (sentenceId: string) => {
+      let nextFav = false;
+      setSentences((prev) =>
+        prev.map((item) => {
+          if (item.id !== sentenceId) return item;
+          nextFav = !item.isBookmarked;
+          return { ...item, isBookmarked: nextFav };
+        })
+      );
+      const existing = sentenceProgress[sentenceId];
+      if (existing) {
+        syncProgressToServer(existing, nextFav);
+      }
+    },
+    [sentenceProgress, syncProgressToServer]
+  );
 
   const updateResumeState = useCallback((next: LearningResumeState) => {
     setResumeState((prev) => {
@@ -803,6 +1134,7 @@ export function DemoStoreProvider({
     setDocuments(initialDocuments);
     setRawLessons(initialLessons);
     setSentences(initialSentences);
+    setSentenceProgress(buildDefaultSentenceProgress(initialSentences));
     setResumeState(DEFAULT_RESUME_STATE);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -829,6 +1161,7 @@ export function DemoStoreProvider({
       documents,
       lessons,
       sentences,
+      sentenceProgress,
       stats,
       resumeState,
       toggleSubject,
@@ -855,6 +1188,11 @@ export function DemoStoreProvider({
       saveGeneratedSentences,
       toggleSentenceLearned,
       toggleSentenceBookmark,
+      getSentenceProgress,
+      updateSentenceStatus,
+      recordSentencePractice,
+      recordSentenceStudyTime,
+      saveSentencePersonalNote,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,
@@ -868,6 +1206,7 @@ export function DemoStoreProvider({
       documents,
       lessons,
       sentences,
+      sentenceProgress,
       stats,
       resumeState,
       toggleSubject,
@@ -894,6 +1233,11 @@ export function DemoStoreProvider({
       saveGeneratedSentences,
       toggleSentenceLearned,
       toggleSentenceBookmark,
+      getSentenceProgress,
+      updateSentenceStatus,
+      recordSentencePractice,
+      recordSentenceStudyTime,
+      saveSentencePersonalNote,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,

@@ -1028,7 +1028,7 @@ export function SubjectDetailView({ subjectId }: SubjectDetailViewProps) {
                                         </Link>
                                       </Button>
                                       <Button asChild variant="secondary" size="sm" className="h-8">
-                                        <Link href={`/learning?lesson=${lesson.id}`}>
+                                        <Link href={`/learning/${lesson.id}`}>
                                           <BookOpen className="h-3.5 w-3.5" />
                                           Học
                                         </Link>

@@ -757,7 +757,7 @@ export function LessonDetailModal({
               </Link>
             </Button>
             <Button asChild>
-              <Link href={`/learning?lesson=${lesson.id}`}>
+              <Link href={`/learning/${lesson.id}`}>
                 Học bài này
                 <ArrowRight className="h-4 w-4" />
               </Link>

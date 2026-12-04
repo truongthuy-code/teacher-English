@@ -20,15 +20,22 @@ export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
   const { authMode } = useDemoStore();
   const pageInfo =
     PAGE_TITLE_MAP[pathname] ??
-    (pathname.startsWith("/subjects/")
+    (pathname.startsWith("/learning/")
       ? {
-          title: "Chi tiết môn học",
-          subtitle: "Quản lý khóa học, chủ đề, bài học và tài liệu liên quan",
+          title: "Phòng học tiếng Anh",
+          subtitle:
+            "Học từng câu theo 4 cấp độ, luyện nghe/nói và lưu tiến độ tự động",
         }
-      : {
-          title: "Teacher English AI",
-          subtitle: "Học tiếng Anh từ giáo án cùng AI",
-        });
+      : pathname.startsWith("/subjects/")
+        ? {
+            title: "Chi tiết môn học",
+            subtitle:
+              "Quản lý khóa học, chủ đề, bài học và tài liệu liên quan",
+          }
+        : {
+            title: "Teacher English AI",
+            subtitle: "Học tiếng Anh từ giáo án cùng AI",
+          });
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md sm:px-6">

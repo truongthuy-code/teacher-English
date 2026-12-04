@@ -376,7 +376,7 @@ export function AiGeneratorView({
         throw new Error(data.error ?? "Không thể lưu bài học.");
       }
 
-      // Sync directly into the Learning Workspace store so `/learning?lesson=...` renders every reviewed sentence immediately and survives reload
+      // Sync directly into the Learning Workspace store so `/learning/[lessonId]` renders every reviewed sentence immediately and survives reload
       const mappedSentences: SentenceItem[] = reviewItems.map((item) => ({
         id: item.id,
         lessonId: targetLessonId,
@@ -386,19 +386,26 @@ export function AiGeneratorView({
         vietnamese: item.vietnamese_translation,
         phoneticHint: item.ipa,
         teachingContext: item.teaching_context || item.usage_context,
+        usageContext: item.usage_context || item.teaching_context,
+        sentencePattern: item.sentence_pattern,
+        teacherNote: item.teacher_note,
+        example: item.example,
         grammarTip: item.grammar_explanation || item.teacher_note,
         keyVocabulary: item.vocabulary.map((v) => ({
           word: v.word,
           phonetic: v.ipa,
           meaning: v.vietnamese_meaning,
           partOfSpeech: v.word_type,
+          example: v.example,
         })),
         isLearned: false,
         isBookmarked: item.is_favorite,
       }));
 
       saveGeneratedSentences(targetLessonId, targetSubjectId, mappedSentences);
-      setSavedLessonHref(`/learning?lesson=${targetLessonId}&level=${selectedLevels[0] ?? "CORE"}`);
+      setSavedLessonHref(
+        `/learning/${targetLessonId}?level=${selectedLevels[0] ?? "CORE"}`
+      );
     } catch (err) {
       setSaveError(
         err instanceof Error ? err.message : "Đã xảy ra lỗi khi lưu bài học."

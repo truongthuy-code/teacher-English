@@ -17,7 +17,7 @@
 - **Ngôn ngữ:** TypeScript (`strict: true`)
 - **Styling:** Tailwind CSS + CSS design tokens (tông xanh dương – trắng – nền sáng)
 - **UI Components:** Kiến trúc shadcn/ui (Radix UI primitives + `class-variance-authority` + `lucide-react`)
-- **Phát âm trình duyệt:** Web Speech API (`src/lib/speech.ts`) hỗ trợ nghe tốc độ chuẩn và tốc độ chậm
+- **Phát âm trình duyệt (Audio Service):** Lớp trừu tượng `src/services/audio/` tách biệt provider TTS (mặc định Web Speech API), hỗ trợ Play, Pause, Replay, Nghe chậm (0.7x), Chuẩn (1.0x) và tùy chỉnh tốc độ 0.6x–1.15x.
 - **Sẵn sàng tích hợp (Giai đoạn tiếp theo):** Supabase (Auth, PostgreSQL, Storage), server-side AI API routes, triển khai Vercel
 
 ---
@@ -121,6 +121,7 @@ npm run start
    - `supabase/migrations/202612040002_create_curriculum.sql` — các bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` liên kết `user_id -> auth.users(id)` với RLS nghiêm ngặt.
    - `supabase/migrations/202612040003_create_documents_and_storage.sql` — bảng `public.documents` + bucket riêng tư `teacher-documents` (giới hạn 15 MB) + Storage Policies chỉ cho phép mỗi giáo viên truy cập thư mục `<auth.uid()>/` của chính mình.
    - `supabase/migrations/202612040004_create_ai_lesson_generator.sql` — các bảng `ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns` liên kết `user_id`, `lesson_id`, `document_id` với RLS nghiêm ngặt.
+   - `supabase/migrations/202612040005_create_learning_progress.sql` — bảng `public.sentence_progress` lưu trạng thái học từng câu (`new`, `learning`, `known`, `review_due`), số lần học, số lần trả lời đúng, thời gian học (giây), yêu thích và ghi chú cá nhân có RLS.
 
 ### Cấu hình AI Lesson Generator (Server-side)
 
@@ -199,3 +200,17 @@ Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế 
 - [x] **Kiến trúc Prompt tách file (`src/lib/ai/prompts/`):** 9 module prompt riêng (*document-analysis*, *lesson-extraction*, *core-generation*, *expansion-1*, *expansion-2*, *expansion-3*, *translation*, *grammar-analysis*, *quality-evaluation*).
 - [x] **Server-side AI Service & Provider Abstraction (`src/lib/ai/`):** Hỗ trợ `@google/genai` (Gemini Interactions API Structured Output JSON Schema) và OpenAI-compatible API, API key chỉ ở server-side, xác thực `zod`, JSON repair + retry có giới hạn (tối đa 2 lần), kiểm soát chất lượng (loại trùng lặp, chấm `confidence` & `source_relevance`) và Chế độ Demo minh họa minh bạch khi chưa có API key.
 - [x] **Màn hình tiến trình 5 bước (không loading vô hạn) & Review đầy đủ:** Chỉnh sửa câu tiếng Anh/dịch, xóa câu, thêm câu thủ công, đánh dấu yêu thích, chuyển cấp độ, tạo lại câu, tạo thêm câu và **Lưu bài học** đồng bộ trực tiếp sang `/learning` & PostgreSQL (`ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns`).
+
+### Giai đoạn 7 — Learning Room (`/learning/[lessonId]`) (Hoàn thành)
+
+- [x] **Phòng học chuyên biệt (`/learning/[lessonId]`):** Hiển thị đầy đủ Tên môn học, Tên bài, 4 cấp độ (`CORE` → `EXPANSION 3`), thanh tiến độ tổng, đếm trạng thái câu, đồng hồ ghi nhận thời gian học thực tế, câu hiện tại, điều hướng câu, khu vực nghe, nghĩa, phân tích câu, từ vựng và ghi chú cá nhân. Trang `/learning` đóng vai trò trung tâm chọn bài học và tự động chuyển hướng tương thích ngược cho các liên kết `/learning?lesson=...`.
+- [x] **Sentence Card tối giản, không nhồi thông tin:** Mỗi câu đầy đủ câu tiếng Anh, nghĩa tiếng Việt, IPA, audio chuẩn/chậm, từ vựng (nhấn để nghe từng từ), giải thích ngữ pháp, cấu trúc mẫu câu (`sentence pattern`), ngữ cảnh sử dụng (`usage context`) và ghi chú. Mặc định **ẩn** các mục mở rộng và cho phép giáo viên bật/tắt độc lập *Nghĩa tiếng Việt*, *Phiên âm IPA*, *Từ vựng*, *Giải thích ngữ pháp* và *Ghi chú*.
+- [x] **Audio Service tách biệt provider (`src/services/audio/`):** Lớp `AudioService` + `BrowserTtsProvider` hỗ trợ đầy đủ **Play**, **Pause/Resume**, **Replay**, **Nghe chậm (0.7x)**, **Chuẩn (1.0x)** và bộ chọn tốc độ (`0.6x`–`1.15x`), dễ dàng thay thế sang Cloud TTS / Gemini TTS sau này.
+- [x] **5 chế độ học hoạt động thật:**
+  - *Study mode*: đọc câu, nghe phát âm và bật/tắt giải thích theo nhu cầu.
+  - *Listening mode*: ẩn câu tiếng Anh, nghe phát âm chuẩn/chậm, gõ câu nghe được để chấm độ khớp từng từ hoặc mở đáp án.
+  - *Speaking mode*: nghe mẫu và đọc theo (hỗ trợ Web Speech Recognition nếu trình duyệt hỗ trợ kèm tự đánh giá trung thực).
+  - *Vietnamese-to-English mode*: hiển thị nghĩa tiếng Việt trước, người học nói hoặc viết tiếng Anh để chấm điểm và xem đáp án mẫu.
+  - *Review mode*: chỉ hiển thị câu chưa nhớ (`learning`) hoặc đến hạn ôn (`review_due`).
+- [x] **Learning Controls & Desktop Keyboard Shortcuts:** Các nút bấm lớn tối ưu di động (*Tôi đã nhớ*, *Chưa nhớ*, *Ôn lại*, *Yêu thích*, *Câu trước*, *Bỏ qua*, *Câu tiếp*) và bộ phím tắt bàn phím (`Space`, `S`, `R`, `←/→`, `1`, `2`, `3`, `F`, `V`, `N`).
+- [x] **Lưu trữ & khôi phục tiến độ khi reload:** Lưu chi tiết theo từng câu (`new`, `learning`, `known`, `review_due`, số lần học, số lần trả lời đúng, thời gian học tính theo giây và ghi chú cá nhân) qua `DemoStoreProvider` (`localStorage`) và sẵn sàng đồng bộ PostgreSQL qua `/api/learning/progress` + `supabase/migrations/202612040005_create_learning_progress.sql`.

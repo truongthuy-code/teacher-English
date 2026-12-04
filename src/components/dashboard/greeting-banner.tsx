@@ -52,7 +52,7 @@ export function GreetingBanner({
     setTodayLabel(formatVietnameseDate(now));
   }, []);
 
-  const startHref = `/learning?lesson=${resumeState.lessonId}&level=${resumeState.level}&sentence=${resumeState.sentenceId}`;
+  const startHref = `/learning/${resumeState.lessonId}?level=${resumeState.level}&sentence=${resumeState.sentenceId}`;
 
   return (
     <section

@@ -212,6 +212,31 @@ export interface VocabularyNote {
   phonetic: string;
   meaning: string;
   partOfSpeech: string;
+  example?: string;
+}
+
+export type SentenceLearningStatus =
+  | "new"
+  | "learning"
+  | "known"
+  | "review_due";
+
+export type LearningMode =
+  | "study"
+  | "listening"
+  | "speaking"
+  | "vi-to-en"
+  | "review";
+
+export interface SentenceProgressRecord {
+  sentenceId: string;
+  lessonId: string;
+  status: SentenceLearningStatus;
+  studyCount: number;
+  correctCount: number;
+  studyTimeSeconds: number;
+  lastStudiedAt: string | null;
+  personalNote: string;
 }
 
 export interface SentenceItem {
@@ -224,6 +249,10 @@ export interface SentenceItem {
   phoneticHint: string;
   teachingContext: string;
   grammarTip: string;
+  sentencePattern?: string;
+  usageContext?: string;
+  teacherNote?: string;
+  example?: string;
   keyVocabulary: VocabularyNote[];
   isLearned: boolean;
   isBookmarked: boolean;

@@ -37,7 +37,7 @@ export function DailyLearningCard({
   const levelMeta = LEARNING_LEVELS[resumeState.level];
   const SubjectIcon = getSubjectIcon(subject?.slug ?? "tin-hoc");
 
-  const continueHref = `/learning?lesson=${lesson.id}&level=${resumeState.level}&sentence=${resumeState.sentenceId}`;
+  const continueHref = `/learning/${lesson.id}?level=${resumeState.level}&sentence=${resumeState.sentenceId}`;
 
   return (
     <Card className="border-blue-200/80 bg-white">

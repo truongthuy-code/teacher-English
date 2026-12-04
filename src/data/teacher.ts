@@ -65,7 +65,7 @@ export const DEMO_AI_SUGGESTIONS: AiSuggestion[] = [
     level: "EXPANSION_1",
     estimatedMinutes: 8,
     targetHref:
-      "/learning?lesson=lesson-informatics-01&level=EXPANSION_1&sentence=sent-inf-05",
+      "/learning/lesson-informatics-01?level=EXPANSION_1&sentence=sent-inf-05",
   },
   {
     id: "sug-review",
@@ -77,7 +77,7 @@ export const DEMO_AI_SUGGESTIONS: AiSuggestion[] = [
     subjectName: "Tin học & Toán",
     level: "EXPANSION_1",
     estimatedMinutes: 6,
-    targetHref: "/learning?lesson=lesson-informatics-01&filter=unlearned",
+    targetHref: "/learning/lesson-informatics-01?mode=review",
   },
   {
     id: "sug-upcoming",
@@ -89,7 +89,7 @@ export const DEMO_AI_SUGGESTIONS: AiSuggestion[] = [
     subjectName: "Toán",
     level: "CORE",
     estimatedMinutes: 10,
-    targetHref: "/learning?lesson=lesson-math-01&level=CORE",
+    targetHref: "/learning/lesson-math-01?level=CORE",
   },
   {
     id: "sug-15m",

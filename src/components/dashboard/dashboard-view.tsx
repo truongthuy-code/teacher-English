@@ -75,7 +75,7 @@ export function DashboardView({ baseSuggestions }: DashboardViewProps) {
           title: `Học tiếp: ${activeLesson.title}`,
           subjectName: activeLesson.subjectName,
           level: resumeState.level,
-          targetHref: `/learning?lesson=${activeLesson.id}&level=${resumeState.level}&sentence=${resumeState.sentenceId}`,
+          targetHref: `/learning/${activeLesson.id}?level=${resumeState.level}&sentence=${resumeState.sentenceId}`,
         };
       }
       if (item.category === "review") {
@@ -85,7 +85,7 @@ export function DashboardView({ baseSuggestions }: DashboardViewProps) {
             unlearnedTotal > 0
               ? `Ôn lại ${unlearnedTotal} câu chưa nhớ`
               : "Ôn củng cố các câu đã học hôm nay",
-          targetHref: `/learning?lesson=${activeLesson?.id ?? "lesson-informatics-01"}&filter=unlearned`,
+          targetHref: `/learning/${activeLesson?.id ?? "lesson-informatics-01"}?mode=review`,
         };
       }
       return item;

@@ -302,6 +302,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Hôm nay chúng ta học về vòng lặp trong Python.",
     phoneticHint: "/təˈdeɪ wiː lɜːrn əˈbaʊt luːps ɪn ˈpaɪθɒn/",
     teachingContext: "Dùng ngay đầu tiết học để giới thiệu chủ đề bài mới.",
+    usageContext: "Mở đầu tiết học Tin học hoặc chuyển sang nội dung chính.",
+    sentencePattern: "Today we learn about + [topic] in [subject/tool].",
+    teacherNote: "Đọc chậm rõ từ 'loops' (/luːps/) và 'Python' (/ˈpaɪθɒn/).",
     grammarTip: "Cấu trúc đơn giản: Today we learn about + [chủ đề].",
     keyVocabulary: [
       { word: "loop", phonetic: "/luːp/", meaning: "vòng lặp", partOfSpeech: "danh từ" },
@@ -319,6 +322,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Một vòng lặp lặp lại cùng một hành động.",
     phoneticHint: "/ə luːp rɪˈpiːts ðə seɪm ˈækʃən/",
     teachingContext: "Giải thích khái niệm vòng lặp ngắn gọn nhất cho học sinh.",
+    usageContext: "Định nghĩa khái niệm mới bằng câu ngắn mức CORE.",
+    sentencePattern: "A [concept] + V(s/es) + [object].",
+    teacherNote: "Nhấn nhẹ âm cuối /s/ của động từ 'repeats'.",
     grammarTip: "Động từ 'repeat' thêm 's' vì chủ ngữ 'A loop' ở ngôi thứ 3 số ít.",
     keyVocabulary: [
       { word: "repeat", phonetic: "/rɪˈpiːt/", meaning: "lặp lại", partOfSpeech: "động từ" },
@@ -336,6 +342,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Các em hãy mở trình soạn thảo mã nguồn ngay bây giờ.",
     phoneticHint: "/pliːz ˈoʊpən jʊr koʊd ˈedɪtər naʊ/",
     teachingContext: "Hướng dẫn học sinh chuẩn bị thực hành trên máy tính.",
+    usageContext: "Điều phối lớp học khi chuyển sang phần thực hành lập trình.",
+    sentencePattern: "Please + V (nguyên mẫu) + your + [tool] + now.",
+    teacherNote: "Lên giọng nhẹ ở đầu câu 'Please' để tạo cảm giác thân thiện.",
     grammarTip: "Bắt đầu bằng 'Please + động từ nguyên mẫu' để yêu cầu lịch sự.",
     keyVocabulary: [
       { word: "code editor", phonetic: "/koʊd ˈedɪtər/", meaning: "trình soạn thảo mã", partOfSpeech: "cụm danh từ" },
@@ -352,6 +361,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Chúng ta dùng vòng lặp for khi biết trước số bước lặp.",
     phoneticHint: "/wiː juːz ə fɔːr luːp wen wiː noʊ ðə ˈnʌmbər əv steps/",
     teachingContext: "Giải thích ngắn khi phân biệt vòng lặp for và while.",
+    usageContext: "So sánh hai cấu trúc lập trình trong phần hình thành kiến thức.",
+    sentencePattern: "We use [A] when we know [B].",
+    teacherNote: "Ngắt nhịp nhẹ trước từ 'when' để học sinh dễ theo kịp ý.",
     grammarTip: "Mẫu câu: We use [A] when we know [B] (Chúng ta dùng A khi biết B).",
     keyVocabulary: [
       { word: "number of steps", phonetic: "/ˈnʌmbər əv steps/", meaning: "số bước", partOfSpeech: "cụm danh từ" },
@@ -368,6 +380,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Hãy cùng kiểm tra kết quả hiển thị trên màn hình của các em.",
     phoneticHint: "/lets tʃek ði ˈaʊtpʊt ɒn jʊr skriːn təˈɡeðər/",
     teachingContext: "Dùng sau khi học sinh chạy xong đoạn mã mẫu.",
+    usageContext: "Tương tác cùng học sinh trong giờ thực hành tại phòng máy.",
+    sentencePattern: "Let's + V + [object] + together.",
+    teacherNote: "Phát âm rõ 'output' nhấn âm tiết đầu (/ˈaʊtpʊt/).",
     grammarTip: "Let's + V nguyên mẫu tạo không khí thân thiện, cùng làm với học sinh.",
     keyVocabulary: [
       { word: "output", phonetic: "/ˈaʊtpʊt/", meaning: "kết quả đầu ra", partOfSpeech: "danh từ" },
@@ -385,6 +400,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Nếu điều kiện dừng không bao giờ đạt được, chương trình sẽ rơi vào vòng lặp vô hạn.",
     phoneticHint: "/ɪf ðə ˈstɒpɪŋ kənˈdɪʃən ɪz ˈnevər met, ðə ˈproʊɡræm ˈentərz ən ˈɪnfɪnət luːp/",
     teachingContext: "Giải thích sâu lỗi lập trình phổ biến học sinh hay gặp với vòng lặp while.",
+    usageContext: "Phân tích lỗi sai thường gặp (debugging) trên lớp.",
+    sentencePattern: "If [condition] is never met, [system] enters [state].",
+    teacherNote: "Nghỉ ngắn sau dấu phẩy để tách rõ mệnh đề điều kiện và kết quả.",
     grammarTip: "Câu điều kiện loại 0 (If + hiện tại đơn, hiện tại đơn) dùng cho quy luật kỹ thuật.",
     keyVocabulary: [
       { word: "stopping condition", phonetic: "/ˈstɒpɪŋ kənˈdɪʃən/", meaning: "điều kiện dừng", partOfSpeech: "cụm danh từ" },
@@ -402,6 +420,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Các em hãy thử theo dõi giá trị của biến đếm sau mỗi lần lặp.",
     phoneticHint: "/traɪ ˈtreɪsɪŋ ðə ˈvæljuː əv ðə ˈkaʊntər ˈveəriəbl ˈæftər iːtʃ ˌɪtəˈreɪʃən/",
     teachingContext: "Hướng dẫn học sinh kiểm tra thuật toán bằng bảng vết (trace table).",
+    usageContext: "Gợi ý học sinh tự kiểm tra từng bước chạy của thuật toán.",
+    sentencePattern: "Try + V-ing + [object] + after each [step].",
+    teacherNote: "Đọc rõ trọng âm 'iteration' ở âm thứ 3 (/ˌɪtəˈreɪʃən/).",
     grammarTip: "Try + V-ing dùng để gợi ý học sinh thử một phương pháp.",
     keyVocabulary: [
       { word: "counter variable", phonetic: "/ˈkaʊntər ˈveəriəbl/", meaning: "biến đếm", partOfSpeech: "cụm danh từ" },
@@ -419,6 +440,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Lựa chọn cấu trúc lặp phù hợp giúp cải thiện đáng kể cả tính dễ đọc lẫn hiệu năng thuật toán.",
     phoneticHint: "/ˈtʃuːzɪŋ ən əˈproʊpriət ˈɪtərətɪv ˈstrʌktʃər sɪɡˈnɪfɪkəntli ɪmˈpruːvz boʊθ ˌriːdəˈbɪləti ænd ˌælɡəˈrɪðmɪk ɪˈfɪʃənsi/",
     teachingContext: "Dùng trong báo cáo chuyên đề tổ chuyên môn hoặc hội thảo giáo dục STEM.",
+    usageContext: "Thuyết trình học thuật hoặc nhận xét bài thực hành nâng cao.",
+    sentencePattern: "V-ing [choice] significantly improves both [A] and [B].",
+    teacherNote: "Giữ tốc độ vừa phải (~0.9x) khi đọc cụm 'readability and algorithmic efficiency'.",
     grammarTip: "Cụm danh động từ 'Choosing ...' làm chủ ngữ giúp câu mang sắc thái học thuật.",
     keyVocabulary: [
       { word: "iterative structure", phonetic: "/ˈɪtərətɪv ˈstrʌktʃər/", meaning: "cấu trúc lặp", partOfSpeech: "cụm danh từ" },
@@ -439,6 +463,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Hệ điều hành kết nối người dùng với phần cứng máy tính.",
     phoneticHint: "/æn ˈɒpəreɪtɪŋ ˈsɪstəm kəˈnekts ðə ˈjuːzər wɪð kəmˈpjuːtər ˈhɑːrdwer/",
     teachingContext: "Giải thích vai trò cơ bản nhất của hệ điều hành ở đầu bài Tin học 11.",
+    usageContext: "Giới thiệu khái niệm cốt lõi môn Tin học 11 – Kết nối tri thức.",
+    sentencePattern: "An [A] connects [B] with [C].",
+    teacherNote: "Nối âm nhẹ giữa 'An' và 'operating' để câu tự nhiên hơn.",
     grammarTip: "Động từ 'connect A with B' nghĩa là kết nối A với B.",
     keyVocabulary: [
       { word: "operating system", phonetic: "/ˈɒpəreɪtɪŋ ˈsɪstəm/", meaning: "hệ điều hành", partOfSpeech: "cụm danh từ" },
@@ -456,6 +483,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Các hệ điều hành di động như Android và iOS được tối ưu cho màn hình cảm ứng.",
     phoneticHint: "/ˈmoʊbəl ˈɒpəreɪtɪŋ ˈsɪstəmz laɪk ˈændrɔɪd ænd aɪ-oʊ-es ɑːr ˈɒptɪmaɪzd fɔːr ˈtʌtʃskriːnz/",
     teachingContext: "So sánh hệ điều hành điện thoại và máy tính cá nhân.",
+    usageContext: "Mở rộng kiến thức liên hệ thực tế thiết bị di động của học sinh.",
+    sentencePattern: "[A] like [X] and [Y] are optimized for [Z].",
+    teacherNote: "Chú ý phát âm /d/ nhẹ ở cuối 'optimized'.",
     grammarTip: "Cấu trúc bị động 'be optimized for...' (được tối ưu hóa cho...).",
     keyVocabulary: [
       { word: "touchscreen", phonetic: "/ˈtʌtʃskriːn/", meaning: "màn hình cảm ứng", partOfSpeech: "danh từ" },
@@ -472,6 +502,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Bộ định tuyến kết nối mạng cục bộ của trường ta ra Internet.",
     phoneticHint: "/ə ˈraʊtər kəˈnekts aʊər skuːl læn tuː ði ˈɪntərnet/",
     teachingContext: "Giải thích chức năng của Router trong phòng tin học.",
+    usageContext: "Chỉ trực tiếp vào sơ đồ mạng LAN hoặc thiết bị thực tế trên lớp.",
+    sentencePattern: "A [device] connects [local network] to [external network].",
+    teacherNote: "Từ 'router' có thể đọc /ˈraʊtər/ (Mỹ) hoặc /ˈruːtər/ (Anh).",
     grammarTip: "Cụm từ 'connect A to B' dùng phổ biến cho kết nối mạng.",
     keyVocabulary: [
       { word: "router", phonetic: "/ˈraʊtər/", meaning: "bộ định tuyến", partOfSpeech: "danh từ" },
@@ -488,6 +521,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Đừng bao giờ nhấp vào liên kết đáng ngờ trước khi kiểm tra địa chỉ người gửi.",
     phoneticHint: "/ˈnevər klɪk səˈspɪʃəs lɪŋks bɪˈfɔːr ˈtʃekɪŋ ðə ˈsendər əˈdres/",
     teachingContext: "Khuyến nghị học sinh phòng tránh lừa đảo trực tuyến (phishing).",
+    usageContext: "Nhấn mạnh quy tắc an toàn thông tin trong giờ Tin học 11.",
+    sentencePattern: "Never + V + [action] before + V-ing [verification].",
+    teacherNote: "Nhấn mạnh vào từ 'Never' ở đầu câu để gây chú ý.",
     grammarTip: "Never + V nguyên mẫu: câu nhắc nhở dứt khoát, dễ nhớ.",
     keyVocabulary: [
       { word: "suspicious link", phonetic: "/səˈspɪʃəs lɪŋk/", meaning: "liên kết đáng ngờ", partOfSpeech: "cụm danh từ" },
@@ -506,6 +542,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Hãy nhìn vào đồ thị này trên bảng.",
     phoneticHint: "/lʊk æt ðɪs ɡræf ɒn ðə bɔːrd/",
     teachingContext: "Thu hút sự chú ý của học sinh khi bắt đầu phân tích đồ thị.",
+    usageContext: "Điều khiển sự tập trung của lớp khi vẽ hoặc chiếu hình trên bảng.",
+    sentencePattern: "Look at + [visual object] + on the board.",
+    teacherNote: "Phát âm rõ âm /f/ cuối từ 'graph' (/ɡræf/).",
     grammarTip: "Cụm cố định: Look at + [đối tượng].",
     keyVocabulary: [
       { word: "graph", phonetic: "/ɡræf/", meaning: "đồ thị", partOfSpeech: "danh từ" },
@@ -522,6 +561,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Đường cong này là một parabol có đỉnh nằm ở phía dưới.",
     phoneticHint: "/ðɪs kɜːrv ɪz ə pəˈræbələ wɪð ɪts ˈvɜːrteks æt ðə ˈbɒtəm/",
     teachingContext: "Mô tả hình dạng đồ thị hàm số bậc hai khi hệ số a > 0.",
+    usageContext: "Vừa chỉ vào đỉnh đồ thị trên bảng vừa nói để học sinh liên tưởng trực quan.",
+    sentencePattern: "This [shape] is a [term] with its [part] at [position].",
+    teacherNote: "Trọng âm 'parabola' rơi vào âm tiết thứ 2: pa-RA-bo-la.",
     grammarTip: "Dùng 'with its ...' để bổ sung đặc điểm trực quan của hình vẽ.",
     keyVocabulary: [
       { word: "parabola", phonetic: "/pəˈræbələ/", meaning: "đường parabol", partOfSpeech: "danh từ" },
@@ -539,6 +581,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Khi hệ số bậc cao nhất dương, bề lõm của parabol hướng lên trên.",
     phoneticHint: "/wen ðə ˈliːdɪŋ ˌkoʊɪˈfɪʃənt ɪz ˈpɒzətɪv, ðə pəˈræbələ ˈoʊpənz ˈʌpwərd/",
     teachingContext: "Giải thích mối liên hệ giữa hệ số a và chiều bề lõm đồ thị.",
+    usageContext: "Khái quát quy tắc Toán học về dấu của hệ số a.",
+    sentencePattern: "When [condition], the [graph] + [behavior].",
+    teacherNote: "Tách rõ cụm 'leading coefficient' rồi dừng nhẹ sau 'positive'.",
     grammarTip: "Cụm từ chuyên ngành Toán: leading coefficient (hệ số bậc cao nhất).",
     keyVocabulary: [
       { word: "leading coefficient", phonetic: "/ˈliːdɪŋ ˌkoʊɪˈfɪʃənt/", meaning: "hệ số bậc cao nhất", partOfSpeech: "cụm danh từ" },
@@ -556,6 +601,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Phân tích trục đối xứng giúp học sinh phác thảo mô hình hàm bậc hai chính xác mà không cần lấy quá nhiều điểm.",
     phoneticHint: "/ˈænəlaɪzɪŋ ði ˈæksɪs əv ˈsɪmətri ɪˈneɪblz ˈstuːdənts tuː sketʃ kwɒˈdrætɪk ˈmɒdlz ˈækjərətli/",
     teachingContext: "Trình bày phương pháp sư phạm môn Toán trong hội thảo chuyên môn.",
+    usageContext: "Báo cáo sáng kiến giảng dạy hoặc trao đổi chuyên môn song ngữ.",
+    sentencePattern: "Analyzing [concept] enables students to [skill] without [extra step].",
+    teacherNote: "Đọc mượt cụm 'axis of symmetry' (/ˈæksɪs əv ˈsɪmətri/).",
     grammarTip: "Động từ 'enable somebody to do something' (giúp ai đó có khả năng làm gì).",
     keyVocabulary: [
       { word: "axis of symmetry", phonetic: "/ˈæksɪs əv ˈsɪmətri/", meaning: "trục đối xứng", partOfSpeech: "cụm danh từ" },
@@ -575,6 +623,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Lực có thể làm vật chuyển động hoặc dừng lại.",
     phoneticHint: "/fɔːrs kæn muːv ən ˈɒbdʒekt ɔːr stɒp ɪt/",
     teachingContext: "Câu nền tảng giới thiệu tác dụng của lực.",
+    usageContext: "Mở đầu bài Định luật Newton môn Vật lí 10.",
+    sentencePattern: "[Subject] can + V1 + [object] or + V2 + it.",
+    teacherNote: "Phát âm rõ âm /s/ cuối từ 'force' (/fɔːrs/).",
     grammarTip: "Cấu trúc 'can + V nguyên mẫu' diễn tả khả năng.",
     keyVocabulary: [
       { word: "force", phonetic: "/fɔːrs/", meaning: "lực", partOfSpeech: "danh từ" },
@@ -592,6 +643,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Nếu em đẩy mạnh hơn, chiếc hộp sẽ di chuyển nhanh hơn.",
     phoneticHint: "/ɪf juː pʊʃ ˈhɑːrdər, ðə bɒks muːvz ˈfæstər/",
     teachingContext: "Ví dụ gần gũi minh họa định luật II Newton.",
+    usageContext: "Đặt câu hỏi gợi mở trước khi viết công thức F = ma.",
+    sentencePattern: "If you + V + [comparative], [object] + V(s) + [comparative].",
+    teacherNote: "Nhấn nhẹ hai từ đối xứng 'harder' và 'faster'.",
     grammarTip: "So sánh hơn với trạng từ ngắn: harder (mạnh hơn), faster (nhanh hơn).",
     keyVocabulary: [
       { word: "push", phonetic: "/pʊʃ/", meaning: "đẩy", partOfSpeech: "động từ" },
@@ -608,6 +662,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Gia tốc tỉ lệ thuận với hợp lực và tỉ lệ nghịch với khối lượng.",
     phoneticHint: "/əkˌseləˈreɪʃən ɪz daɪˈrektli prəˈpɔːrʃənl tuː ðə net fɔːrs/",
     teachingContext: "Phát biểu chính xác định luật II Newton trong bài giảng song ngữ.",
+    usageContext: "Chốt nội dung định luật bằng thuật ngữ Vật lí chuẩn.",
+    sentencePattern: "[A] is directly proportional to [B] and inversely proportional to [C].",
+    teacherNote: "Luyện đọc chậm cụm 'directly proportional' và 'inversely proportional'.",
     grammarTip: "Cụm từ cố định: directly proportional to (tỉ lệ thuận với) / inversely proportional to (tỉ lệ nghịch với).",
     keyVocabulary: [
       { word: "acceleration", phonetic: "/əkˌseləˈreɪʃən/", meaning: "gia tốc", partOfSpeech: "danh từ" },
@@ -625,6 +682,9 @@ export const DEMO_SENTENCES: SentenceItem[] = [
     vietnamese: "Minh họa quán tính qua thí nghiệm ít ma sát giúp người học kết nối định luật lý thuyết với hiện tượng quan sát được.",
     phoneticHint: "/ˈdemənstreɪtɪŋ ɪˈnɜːrʃə θruː loʊ ˈfrɪkʃən ɪkˈsperɪmənts/",
     teachingContext: "Trình bày sáng kiến kinh nghiệm giảng dạy Vật lí thực nghiệm.",
+    usageContext: "Thuyết trình học thuật hoặc trao đổi phương pháp dạy thí nghiệm STEM.",
+    sentencePattern: "Demonstrating [concept] through [method] helps learners connect [A] with [B].",
+    teacherNote: "Lưu ý trọng âm của 'inertia' (/ɪˈnɜːrʃə/) và 'phenomena' (/fəˈnɒmɪnə/).",
     grammarTip: "Dùng tính từ ghép 'low-friction' (ma sát thấp) để diễn đạt súc tích.",
     keyVocabulary: [
       { word: "inertia", phonetic: "/ɪˈnɜːrʃə/", meaning: "quán tính", partOfSpeech: "danh từ" },
