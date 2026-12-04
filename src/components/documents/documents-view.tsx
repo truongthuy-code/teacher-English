@@ -316,14 +316,12 @@ export function DocumentsView() {
 
                       <Button asChild size="sm">
                         <Link
-                          href={
-                            doc.lessonId
-                              ? `/learning?lesson=${doc.lessonId}`
-                              : `/learning?subject=${doc.subjectId}`
-                          }
+                          href={`/ai-generator?document=${doc.id}&subject=${doc.subjectId}${
+                            doc.lessonId ? `&lesson=${doc.lessonId}` : ""
+                          }`}
                         >
                           <Sparkles className="h-3.5 w-3.5" />
-                          Tạo bài học AI
+                          ✨ Tạo bài học tiếng Anh bằng AI
                           <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       </Button>

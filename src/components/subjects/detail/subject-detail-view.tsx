@@ -1014,9 +1014,22 @@ export function SubjectDetailView({ subjectId }: SubjectDetailViewProps) {
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </Button>
+                                      <Button
+                                        asChild
+                                        variant="default"
+                                        size="sm"
+                                        className="h-8"
+                                      >
+                                        <Link
+                                          href={`/ai-generator?lesson=${lesson.id}&subject=${subject.id}`}
+                                        >
+                                          <Sparkles className="h-3.5 w-3.5" />
+                                          ✨ Tạo bài AI
+                                        </Link>
+                                      </Button>
                                       <Button asChild variant="secondary" size="sm" className="h-8">
                                         <Link href={`/learning?lesson=${lesson.id}`}>
-                                          <Sparkles className="h-3.5 w-3.5" />
+                                          <BookOpen className="h-3.5 w-3.5" />
                                           Học
                                         </Link>
                                       </Button>

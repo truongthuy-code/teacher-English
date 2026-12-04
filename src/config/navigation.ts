@@ -138,4 +138,8 @@ export const PAGE_TITLE_MAP: Record<string, { title: string; subtitle: string }>
     title: "Cài đặt",
     subtitle: "Tùy chỉnh mục tiêu học, tốc độ đọc và hồ sơ giáo viên",
   },
+  "/ai-generator": {
+    title: "AI Lesson Generator",
+    subtitle: "Phân tích giáo án và tạo bài học tiếng Anh 4 cấp độ bằng AI",
+  },
 };

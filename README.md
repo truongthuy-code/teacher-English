@@ -120,6 +120,20 @@ npm run start
    - `supabase/migrations/202612040001_create_profiles.sql` — bảng `public.profiles` + trigger tạo hồ sơ & RLS `auth.uid() = id`.
    - `supabase/migrations/202612040002_create_curriculum.sql` — các bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` liên kết `user_id -> auth.users(id)` với RLS nghiêm ngặt.
    - `supabase/migrations/202612040003_create_documents_and_storage.sql` — bảng `public.documents` + bucket riêng tư `teacher-documents` (giới hạn 15 MB) + Storage Policies chỉ cho phép mỗi giáo viên truy cập thư mục `<auth.uid()>/` của chính mình.
+   - `supabase/migrations/202612040004_create_ai_lesson_generator.sql` — các bảng `ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns` liên kết `user_id`, `lesson_id`, `document_id` với RLS nghiêm ngặt.
+
+### Cấu hình AI Lesson Generator (Server-side)
+
+Thêm biến môi trường server-only vào `.env.local` (tuyệt đối không đặt tiền tố `NEXT_PUBLIC_`):
+
+```env
+# Nhà cung cấp AI: "gemini" (mặc định) hoặc "openai"
+AI_PROVIDER=gemini
+GEMINI_API_KEY=<your-gemini-api-key>
+AI_MODEL=gemini-4-hydrogen
+```
+
+Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế độ Demo minh họa** với thông báo rõ ràng (không giả vờ là AI thật).
 4. Vào **Authentication → URL Configuration**:
    - **Site URL:** `http://localhost:3000` (hoặc domain Vercel của bạn)
    - **Redirect URLs:** thêm `http://localhost:3000/auth/callback`
@@ -177,3 +191,11 @@ npm run start
   - `JPG / PNG / WEBP`: kiểm tra ảnh và đi qua lớp trừu tượng `OcrProvider` sẵn sàng nối Vision/OCR API.
 - [x] **Document Library (`/documents`) & Document Viewer:** Hiển thị tên, loại file, môn học, bài học, ngày tải lên, kích thước, trạng thái xử lý; lọc theo môn học, loại file và trạng thái; nút **Xem** (xem trước PDF/ảnh + văn bản trích xuất + sao chép), **Xóa** (có xác nhận) và **Tạo bài học AI**.
 - [x] **Supabase Storage & RLS:** Migration `supabase/migrations/202612040003_create_documents_and_storage.sql`, API `/api/documents` và `/api/documents/preview` (cấp signed URL 60 giây chỉ cho chủ sở hữu tệp).
+
+### Giai đoạn 6 — AI Lesson Generator (Hoàn thành)
+
+- [x] **Nút "✨ Tạo bài học tiếng Anh bằng AI"** tích hợp trực tiếp tại từng tài liệu (`/documents`, Document Viewer) và từng bài học (`/subjects/[subjectId]`, Lesson Detail), mở trang `/ai-generator`.
+- [x] **Thiết lập linh hoạt:** Chọn Môn học, Bài học, Tài liệu nguồn, Trình độ tiếng Anh, 5 mục tiêu (*Giao tiếp / Dạy học / Học thuật / Thuật ngữ / Thuyết trình*), bật/tắt từng cấp độ và chỉnh số câu (mặc định `CORE: 20`, `EXPANSION 1: 15`, `EXPANSION 2: 10`, `EXPANSION 3: 10`, có thể tạo từng cấp độ riêng để tiết kiệm chi phí).
+- [x] **Kiến trúc Prompt tách file (`src/lib/ai/prompts/`):** 9 module prompt riêng (*document-analysis*, *lesson-extraction*, *core-generation*, *expansion-1*, *expansion-2*, *expansion-3*, *translation*, *grammar-analysis*, *quality-evaluation*).
+- [x] **Server-side AI Service & Provider Abstraction (`src/lib/ai/`):** Hỗ trợ `@google/genai` (Gemini Interactions API Structured Output JSON Schema) và OpenAI-compatible API, API key chỉ ở server-side, xác thực `zod`, JSON repair + retry có giới hạn (tối đa 2 lần), kiểm soát chất lượng (loại trùng lặp, chấm `confidence` & `source_relevance`) và Chế độ Demo minh họa minh bạch khi chưa có API key.
+- [x] **Màn hình tiến trình 5 bước (không loading vô hạn) & Review đầy đủ:** Chỉnh sửa câu tiếng Anh/dịch, xóa câu, thêm câu thủ công, đánh dấu yêu thích, chuyển cấp độ, tạo lại câu, tạo thêm câu và **Lưu bài học** đồng bộ trực tiếp sang `/learning` & PostgreSQL (`ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns`).

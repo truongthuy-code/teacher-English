@@ -16,6 +16,7 @@ const PROTECTED_PREFIXES = [
   "/progress",
   "/settings",
   "/onboarding",
+  "/ai-generator",
 ];
 
 const AUTH_PUBLIC_ROUTES = ["/login", "/register", "/forgot-password"];

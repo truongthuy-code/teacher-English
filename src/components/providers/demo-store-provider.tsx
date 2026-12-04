@@ -131,6 +131,11 @@ interface DemoStoreContextValue {
   // Documents & Learning
   addDocument: (doc: DocumentItem) => void;
   removeDocument: (docId: string) => void;
+  saveGeneratedSentences: (
+    lessonId: string,
+    subjectId: string,
+    newSentences: SentenceItem[]
+  ) => void;
   toggleSentenceLearned: (sentenceId: string) => void;
   toggleSentenceBookmark: (sentenceId: string) => void;
   updateResumeState: (next: LearningResumeState) => void;
@@ -728,6 +733,29 @@ export function DemoStoreProvider({
     setDocuments((prev) => prev.filter((doc) => doc.id !== docId));
   }, []);
 
+  const saveGeneratedSentences = useCallback(
+    (lessonId: string, subjectId: string, newSentences: SentenceItem[]) => {
+      setSentences((prev) => {
+        const otherLessons = prev.filter((s) => s.lessonId !== lessonId);
+        return [...otherLessons, ...newSentences];
+      });
+      setRawLessons((prev) =>
+        prev.map((l) =>
+          l.id === lessonId
+            ? {
+                ...l,
+                subjectId: l.subjectId || subjectId,
+                totalSentences: newSentences.length,
+                status: l.status === "not_started" ? "in_progress" : l.status,
+                lastStudiedAt: "Vừa tạo bằng AI",
+              }
+            : l
+        )
+      );
+    },
+    []
+  );
+
   const toggleSentenceLearned = useCallback((sentenceId: string) => {
     setSentences((prev) =>
       prev.map((item) =>
@@ -824,6 +852,7 @@ export function DemoStoreProvider({
       updateLessonStatus,
       addDocument,
       removeDocument,
+      saveGeneratedSentences,
       toggleSentenceLearned,
       toggleSentenceBookmark,
       updateResumeState,
@@ -862,6 +891,7 @@ export function DemoStoreProvider({
       updateLessonStatus,
       addDocument,
       removeDocument,
+      saveGeneratedSentences,
       toggleSentenceLearned,
       toggleSentenceBookmark,
       updateResumeState,

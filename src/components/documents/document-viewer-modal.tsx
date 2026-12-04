@@ -292,14 +292,12 @@ export function DocumentViewerModal({
             </Button>
             <Button asChild>
               <Link
-                href={
-                  document.lessonId
-                    ? `/learning?lesson=${document.lessonId}`
-                    : `/learning?subject=${document.subjectId}`
-                }
+                href={`/ai-generator?document=${document.id}&subject=${document.subjectId}${
+                  document.lessonId ? `&lesson=${document.lessonId}` : ""
+                }`}
               >
                 <Sparkles className="h-4 w-4" />
-                Tạo / Mở bài học AI
+                ✨ Tạo bài học tiếng Anh bằng AI
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>

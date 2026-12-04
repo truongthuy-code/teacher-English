@@ -747,13 +747,22 @@ export function LessonDetailModal({
             <Pencil className="h-4 w-4" />
             Chỉnh sửa bài học
           </Button>
-          <Button asChild>
-            <Link href={`/learning?lesson=${lesson.id}`}>
-              <Sparkles className="h-4 w-4" />
-              Học tiếng Anh bài này
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="secondary">
+              <Link
+                href={`/ai-generator?lesson=${lesson.id}&subject=${lesson.subjectId}`}
+              >
+                <Sparkles className="h-4 w-4" />
+                ✨ Tạo bài học tiếng Anh bằng AI
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href={`/learning?lesson=${lesson.id}`}>
+                Học bài này
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
         </div>
       </div>
     </div>
