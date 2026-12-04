@@ -150,20 +150,58 @@ export interface TopicItem {
 
 export type LessonStatus = "not_started" | "in_progress" | "completed";
 
-export type DocumentFileType = "PDF" | "DOCX" | "PPTX" | "TXT";
+export type DocumentFileType =
+  | "PDF"
+  | "DOCX"
+  | "PPTX"
+  | "TXT"
+  | "JPG"
+  | "PNG"
+  | "WEBP";
+
+export type DocumentProcessingStatus =
+  | "uploaded"
+  | "processing"
+  | "completed"
+  | "failed";
+
+/** @deprecated Kept for Stage 1–4 compatibility; prefer DocumentProcessingStatus */
 export type DocumentStatus = "ready" | "processing" | "draft";
+
+export interface DocumentAiClassificationSuggestion {
+  suggestedSubjectId?: string;
+  suggestedSubjectName?: string;
+  suggestedTopicTitle?: string;
+  suggestedLessonTitle?: string;
+  detectedKeywords: string[];
+  confidenceNote: string;
+}
 
 export interface DocumentItem {
   id: string;
   title: string;
   fileName: string;
   fileType: DocumentFileType;
+  fileSizeBytes: number;
   fileSizeLabel: string;
   subjectId: string;
   subjectName: string;
+  courseId?: string;
+  courseTitle?: string;
+  topicId?: string;
+  topicTitle?: string;
+  lessonId?: string;
+  lessonTitle?: string;
   gradeLevel: string;
+  storagePath?: string;
+  previewUrl?: string;
+  extractedText: string;
+  pageCount?: number;
   uploadedAt: string;
   status: DocumentStatus;
+  processingStatus: DocumentProcessingStatus;
+  errorMessage?: string;
+  aiSuggestion?: DocumentAiClassificationSuggestion;
   extractedSentences: number;
   generatedLevels: LearningLevel[];
   summary: string;

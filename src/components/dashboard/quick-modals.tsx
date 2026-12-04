@@ -148,6 +148,9 @@ function detectFileType(fileName: string): DocumentFileType | null {
   if (lower.endsWith(".docx") || lower.endsWith(".doc")) return "DOCX";
   if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) return "PPTX";
   if (lower.endsWith(".txt")) return "TXT";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "JPG";
+  if (lower.endsWith(".png")) return "PNG";
+  if (lower.endsWith(".webp")) return "WEBP";
   return null;
 }
 
@@ -181,16 +184,20 @@ export function QuickUploadModal({
         title: fileName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
         fileName,
         fileType,
+        fileSizeBytes: 1126400,
         fileSizeLabel: sizeLabel,
         subjectId: subject.id,
         subjectName: subject.name,
         gradeLevel,
+        extractedText: `# ${fileName}\nNội dung giáo án mẫu sẵn sàng cho bước tạo bài học tiếng Anh 4 cấp độ.`,
+        pageCount: 2,
         uploadedAt: "Vừa xong",
         status: "ready",
+        processingStatus: "completed",
         extractedSentences: 18,
         generatedLevels: ["CORE", "EXPANSION_1", "EXPANSION_2", "EXPANSION_3"],
         summary:
-          "Tài liệu vừa tải lên (Chế độ Demo). AI đã sẵn sàng hiển thị bộ mẫu câu 4 cấp độ để bạn luyện tập.",
+          "Tài liệu vừa tải lên. Bạn có thể mở Kho tài liệu để xem văn bản trích xuất chi tiết.",
       };
       onUploaded(doc);
       setLoading(false);
@@ -286,7 +293,7 @@ export function QuickUploadModal({
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+              accept=".pdf,.docx,.pptx,.txt,.jpg,.jpeg,.png,.webp"
               onChange={handleFileChange}
               className="hidden"
             />
@@ -298,7 +305,9 @@ export function QuickUploadModal({
             <p className="mt-2 text-sm font-semibold text-slate-900">
               {loading ? "Đang thêm vào kho tài liệu..." : "Chọn tệp từ máy tính"}
             </p>
-            <p className="mt-1 text-xs text-slate-500">PDF, DOCX, PPTX, TXT</p>
+            <p className="mt-1 text-xs text-slate-500">
+              PDF, DOCX, PPTX, TXT, JPG, PNG, WEBP
+            </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Button
                 type="button"

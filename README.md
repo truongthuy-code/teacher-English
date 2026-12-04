@@ -119,6 +119,7 @@ npm run start
 3. Mở **SQL Editor** trên Supabase Dashboard và chạy lần lượt các tệp migration:
    - `supabase/migrations/202612040001_create_profiles.sql` — bảng `public.profiles` + trigger tạo hồ sơ & RLS `auth.uid() = id`.
    - `supabase/migrations/202612040002_create_curriculum.sql` — các bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` liên kết `user_id -> auth.users(id)` với RLS nghiêm ngặt.
+   - `supabase/migrations/202612040003_create_documents_and_storage.sql` — bảng `public.documents` + bucket riêng tư `teacher-documents` (giới hạn 15 MB) + Storage Policies chỉ cho phép mỗi giáo viên truy cập thư mục `<auth.uid()>/` của chính mình.
 4. Vào **Authentication → URL Configuration**:
    - **Site URL:** `http://localhost:3000` (hoặc domain Vercel của bạn)
    - **Redirect URLs:** thêm `http://localhost:3000/auth/callback`
@@ -163,3 +164,16 @@ npm run start
 - [x] **Lesson Management:** Hỗ trợ thêm/sửa/xóa bài học thủ công đầy đủ thông tin (tên bài, mô tả, mục tiêu, nội dung, từ khóa, tài liệu liên quan, trạng thái học, thứ tự bài).
 - [x] **Dữ liệu mẫu Tin học THPT (`Tin học 11 – Kết nối tri thức`):** Đầy đủ 5 chủ đề (*Hệ điều hành*, *Mạng máy tính*, *Internet*, *An toàn thông tin*, *Ứng dụng Tin học*) cùng bài học mẫu cho Tin học 10, Toán 10, Vật lí 10; dễ dàng tạo thêm môn học bất kỳ.
 - [x] **Database & Service Layer:** Migration `supabase/migrations/202612040002_create_curriculum.sql` cho 5 bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` có RLS `auth.uid() = user_id`, API `/api/curriculum` và lớp service `curriculumService` tách biệt khỏi UI.
+
+### Giai đoạn 5 — Document Library, Upload & Trích xuất nội dung (Hoàn thành)
+
+- [x] **Upload đa định dạng & kiểm tra an toàn:** Hỗ trợ `PDF`, `DOCX`, `PPTX`, `TXT`, `JPG`, `PNG`, `WEBP` (tối đa 15 MB) với kiểm tra phần mở rộng, MIME và magic bytes trên server (`src/services/documents/validation.ts`).
+- [x] **Giao diện Upload chuyên nghiệp:** Drag-and-drop, chọn file từ máy, metadata liên kết (Môn học → Khóa học → Chủ đề → Bài học + tùy chọn AI tự đề xuất phân loại), thanh tiến độ tải lên thực (`XHR progress`), đầy đủ 4 trạng thái (`Uploaded`, `Processing`, `Completed`, `Failed`) và nút **Retry**.
+- [x] **Trích xuất nội dung thực trên server (`DocumentProcessingService`):**
+  - `PDF`: trích xuất văn bản từng trang bằng `unpdf`.
+  - `DOCX`: đọc heading, đoạn văn và bảng cơ bản từ `word/document.xml` bằng `jszip`.
+  - `PPTX`: trích xuất từng slide theo thứ tự bằng `jszip`.
+  - `TXT`: đọc chuẩn UTF-8.
+  - `JPG / PNG / WEBP`: kiểm tra ảnh và đi qua lớp trừu tượng `OcrProvider` sẵn sàng nối Vision/OCR API.
+- [x] **Document Library (`/documents`) & Document Viewer:** Hiển thị tên, loại file, môn học, bài học, ngày tải lên, kích thước, trạng thái xử lý; lọc theo môn học, loại file và trạng thái; nút **Xem** (xem trước PDF/ảnh + văn bản trích xuất + sao chép), **Xóa** (có xác nhận) và **Tạo bài học AI**.
+- [x] **Supabase Storage & RLS:** Migration `supabase/migrations/202612040003_create_documents_and_storage.sql`, API `/api/documents` và `/api/documents/preview` (cấp signed URL 60 giây chỉ cho chủ sở hữu tệp).

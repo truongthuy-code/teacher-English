@@ -1,26 +1,53 @@
-import type { DocumentFileType, DocumentItem } from "@/types";
+import type {
+  DocumentAiClassificationSuggestion,
+  DocumentFileType,
+  DocumentProcessingStatus,
+} from "@/types";
 
-/**
- * Document parsing & storage service contract.
- * Keeps file parsing (PDF, DOCX, PPTX) cleanly separated from UI components.
- */
-export interface ParsedDocumentPayload {
-  fileName: string;
+export const MAX_DOCUMENT_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+export const MAX_DOCUMENT_SIZE_LABEL = "15 MB";
+
+export const SUPPORTED_DOCUMENT_TYPES: DocumentFileType[] = [
+  "PDF",
+  "DOCX",
+  "PPTX",
+  "TXT",
+  "JPG",
+  "PNG",
+  "WEBP",
+];
+
+export const ACCEPTED_FILE_EXTENSIONS =
+  ".pdf,.docx,.pptx,.txt,.jpg,.jpeg,.png,.webp";
+
+export interface DocumentValidationResult {
+  valid: boolean;
+  fileType?: DocumentFileType;
+  error?: string;
+}
+
+export interface ExtractedDocumentResult {
   fileType: DocumentFileType;
-  pageCount: number;
   extractedText: string;
+  summary: string;
+  pageCount: number;
+  wordCount: number;
   detectedKeywords: string[];
+  processingStatus: DocumentProcessingStatus;
+  ocrStatus?: "not-applicable" | "pending-vision-api" | "completed";
+  warningMessage?: string;
+  aiSuggestion: DocumentAiClassificationSuggestion;
 }
 
-export interface DocumentUploadInput {
-  fileName: string;
-  fileType: DocumentFileType;
-  fileSizeBytes: number;
+export interface DocumentUploadMetadata {
   subjectId: string;
-  gradeLevel: string;
-}
-
-export interface DocumentService {
-  listDocuments(): Promise<DocumentItem[]>;
-  uploadDocument(input: DocumentUploadInput): Promise<DocumentItem>;
+  subjectName: string;
+  courseId?: string;
+  courseTitle?: string;
+  topicId?: string;
+  topicTitle?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+  gradeLevel?: string;
+  autoClassify?: boolean;
 }
