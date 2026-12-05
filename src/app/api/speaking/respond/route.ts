@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { logAiUsageEvent } from "@/lib/admin/ai-usage-logger";
 import { checkSpeakingRateLimit } from "@/lib/ai/speaking/rate-limit";
 import { speakingRespondRequestSchema } from "@/lib/ai/speaking/schemas";
 import { generateSpeakingTurn } from "@/lib/ai/speaking/speaking-service";
@@ -68,8 +69,22 @@ export async function POST(request: Request) {
     );
   }
 
+  const startedAt = Date.now();
+  const userId = userKey.startsWith("user:") ? userKey.slice(5) : null;
+
   try {
     const result = await generateSpeakingTurn(parsed.data);
+    logAiUsageEvent({
+      userId,
+      feature: "speaking",
+      provider: result.provider,
+      model: result.model,
+      runtimeMode: result.runtimeMode,
+      status: "success",
+      latencyMs: Date.now() - startedAt,
+      inputChars: (parsed.data.userMessage ?? "").length,
+      outputItemsCount: 1,
+    });
     return NextResponse.json({
       ok: true,
       runtimeMode: result.runtimeMode,
@@ -87,6 +102,17 @@ export async function POST(request: Request) {
       err instanceof Error
         ? err.message
         : "Không thể xử lý phản hồi luyện nói từ AI.";
+    logAiUsageEvent({
+      userId,
+      feature: "speaking",
+      provider: "ai",
+      model: "",
+      runtimeMode: "ai",
+      status: "failed",
+      latencyMs: Date.now() - startedAt,
+      inputChars: (parsed.data.userMessage ?? "").length,
+      errorMessage: message,
+    });
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

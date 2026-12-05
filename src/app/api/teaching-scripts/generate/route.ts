@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { logAiUsageEvent } from "@/lib/admin/ai-usage-logger";
 import { checkSpeakingRateLimit } from "@/lib/ai/speaking/rate-limit";
 import { generateScriptRequestSchema } from "@/lib/ai/teaching-script/schemas";
 import { generateTeachingScriptOnServer } from "@/lib/ai/teaching-script/script-service";
@@ -59,19 +60,45 @@ export async function POST(request: Request) {
     );
   }
 
+  const startedAt = Date.now();
+  const userId = authKey.startsWith("script:") ? authKey.slice(7) : null;
+
   try {
     const output = await generateTeachingScriptOnServer(parsed.data);
+    logAiUsageEvent({
+      userId,
+      feature: "teaching_script",
+      provider: output.provider,
+      model: output.model,
+      runtimeMode: output.runtimeMode,
+      status: "success",
+      latencyMs: Date.now() - startedAt,
+      inputChars: (parsed.data.sourceText ?? "").length,
+      outputItemsCount: output.lines.length,
+    });
     return NextResponse.json({
       ok: true,
       ...output,
     });
   } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Không thể tạo kịch bản giảng dạy.";
+    logAiUsageEvent({
+      userId,
+      feature: "teaching_script",
+      provider: "ai",
+      model: "",
+      runtimeMode: "ai",
+      status: "failed",
+      latencyMs: Date.now() - startedAt,
+      inputChars: (parsed.data.sourceText ?? "").length,
+      errorMessage: message,
+    });
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Không thể tạo kịch bản giảng dạy.",
+        error: message,
       },
       { status: 500 }
     );

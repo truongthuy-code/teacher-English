@@ -44,12 +44,17 @@ export type DailyStudyMinutesOption = 5 | 10 | 15 | 20 | 30;
 export type UiLanguage = "vi" | "bilingual" | "en";
 export type PreferredVoice = "en-US" | "en-GB" | "en-AU";
 export type AuthMode = "supabase" | "demo";
+export type UserRole = "teacher" | "admin" | "super_admin";
+export type AccountStatus = "active" | "suspended" | "disabled";
 
 export interface TeacherProfile {
   id: string;
   fullName: string;
   displayName: string;
   email: string;
+  role?: UserRole;
+  accountStatus?: AccountStatus;
+  isProtectedRoot?: boolean;
   roleTitle: string;
   educationLevel: EducationLevel;
   schoolName: string;
@@ -84,6 +89,14 @@ export interface SupabaseProfileRow {
   preferred_voice: PreferredVoice;
   preferred_speech_rate: number;
   onboarding_completed: boolean;
+  role?: UserRole;
+  account_status?: AccountStatus;
+  is_protected_root?: boolean;
+  suspended_at?: string | null;
+  suspended_reason?: string;
+  suspended_by?: string | null;
+  admin_notes?: string;
+  last_active_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -820,4 +833,85 @@ export interface AiSuggestion {
   level: LearningLevel;
   estimatedMinutes: number;
   targetHref: string;
+}
+
+// =============================================================================
+// Super Admin Subsystem Types (Step 1)
+// =============================================================================
+
+export type AdminAuditTargetType = "user" | "document" | "ai" | "system" | "auth";
+
+export interface AdminAuditLogRecord {
+  id: string;
+  actorId: string | null;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetType: AdminAuditTargetType;
+  targetId: string | null;
+  targetLabel: string;
+  reason: string;
+  metadata: Record<string, unknown>;
+  ipAddress: string;
+  createdAt: string;
+}
+
+export interface SystemSettingsMap {
+  registration_enabled: boolean;
+  maintenance_mode: boolean;
+  max_upload_mb: number;
+  ai_generate_rate_limit_10m: number;
+  ai_speaking_rate_limit_10m: number;
+  announcement_banner: string | null;
+}
+
+export type AiUsageFeature =
+  | "lesson_generator"
+  | "speaking"
+  | "teaching_script"
+  | "teaching_coach";
+
+export type AiUsageStatus = "success" | "failed" | "rate_limited";
+
+export interface AiUsageLogRecord {
+  id: string;
+  userId: string | null;
+  feature: AiUsageFeature;
+  provider: string;
+  model: string;
+  runtimeMode: "ai" | "demo";
+  status: AiUsageStatus;
+  latencyMs: number;
+  inputChars: number;
+  outputItemsCount: number;
+  errorMessage: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  email: string;
+  displayName: string;
+  fullName: string;
+  schoolName: string;
+  educationLevel: string;
+  englishLevel: string;
+  role: UserRole;
+  accountStatus: AccountStatus;
+  isProtectedRoot: boolean;
+  onboardingCompleted: boolean;
+  emailVerified: boolean;
+  suspendedAt: string | null;
+  suspendedReason: string;
+  adminNotes: string;
+  lastActiveAt: string | null;
+  lastSignInAt: string | null;
+  createdAt: string;
+  stats: {
+    subjectsCount: number;
+    lessonsCount: number;
+    documentsCount: number;
+    aiGenerationsCount: number;
+    learnedSentencesCount: number;
+  };
 }

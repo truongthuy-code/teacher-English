@@ -109,9 +109,9 @@ npm run start
    - `Project URL` → dùng cho `NEXT_PUBLIC_SUPABASE_URL`
    - `anon / public key` → dùng cho `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-### Bước 2: Chạy toàn bộ 8 Database Migrations & kiểm tra RLS
+### Bước 2: Chạy toàn bộ 9 Database Migrations & kiểm tra RLS
 
-Mở **SQL Editor** trên Supabase Dashboard (hoặc dùng Supabase CLI `supabase db push`) và chạy lần lượt **đúng thứ tự** 8 tệp sau trong thư mục `supabase/migrations/`:
+Mở **SQL Editor** trên Supabase Dashboard (hoặc dùng Supabase CLI `supabase db push`) và chạy lần lượt **đúng thứ tự** 9 tệp sau trong thư mục `supabase/migrations/`:
 
 1. `202612040001_create_profiles.sql` — Bảng `profiles`, trigger tự tạo hồ sơ khi đăng ký, RLS `auth.uid() = id`.
 2. `202612040002_create_curriculum.sql` — 5 bảng `subjects`, `courses`, `topics`, `lessons`, `lesson_documents` có RLS `auth.uid() = user_id`.
@@ -121,8 +121,9 @@ Mở **SQL Editor** trên Supabase Dashboard (hoặc dùng Supabase CLI `supabas
 6. `202612040006_create_flashcards_quizzes_srs.sql` — 5 bảng `quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress` cho Quiz thật và SM-2 Spaced Repetition.
 7. `202612040007_create_speaking_sessions.sql` — 2 bảng `speaking_sessions`, `speaking_messages` có RLS.
 8. `202612040008_create_teaching_scripts.sql` — Bảng `teaching_scripts` lưu kịch bản giảng dạy 12 phần & Slide Mode có RLS.
+9. `202612050009_add_super_admin.sql` — Mở rộng tương thích ngược cho `profiles` (`role`, `account_status`, `is_protected_root`, ...), gắn trigger chặn tự nâng quyền & bảo vệ Super Admin cuối cùng, tạo 3 bảng quản trị (`admin_audit_logs` bất biến, `system_settings`, `ai_usage_logs`) khóa truy cập từ `anon`/`authenticated`.
 
-> **Xác minh sau khi chạy:** Vào **Table Editor / Database → Tables** đảm bảo đủ **20 bảng** đều hiển thị biểu tượng **RLS Enabled**.
+> **Xác minh sau khi chạy:** Vào **Table Editor / Database → Tables** đảm bảo đủ **23 bảng** (20 bảng giáo viên + 3 bảng quản trị) đều hiển thị biểu tượng **RLS Enabled**.
 
 ### Bước 3: Kiểm tra Supabase Storage
 
@@ -144,6 +145,9 @@ Sao chép `.env.example` thành `.env.local` (khi chạy cục bộ) hoặc nh�
 NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
 NEXT_PUBLIC_SITE_URL=https://your-domain.com
+
+# Server-only Super Admin (CHỈ dùng phía server, KHÔNG dùng tiền tố NEXT_PUBLIC_)
+SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
 
 # Server-only AI (KHÔNG dùng tiền tố NEXT_PUBLIC_)
 AI_PROVIDER=gemini
@@ -183,6 +187,45 @@ AI_MODEL=gemini-4-hydrogen
 - [ ] Tạo 1 môn học, upload 1 file PDF/DOCX → xác nhận file vào đúng thư mục `<user_id>/` trong bucket `teacher-documents` và văn bản được trích xuất.
 - [ ] Tạo bài học tiếng Anh bằng AI thật → kiểm tra bản ghi lưu trong `ai_generations` & `learning_items` → mở Learning Room, Flashcards, Quiz, Speaking, Teaching Script (xuất `.docx`) và Progress.
 - [ ] Đăng nhập bằng tài khoản thứ 2 → xác nhận hoàn toàn không xem hoặc sửa được dữ liệu/tài liệu của tài khoản thứ 1 (RLS hoạt động đúng).
+- [ ] Đăng nhập bằng tài khoản giáo viên thường (`role = 'teacher'`) và thử mở `/admin` hoặc gọi `/api/admin/overview` → xác nhận bị chặn (chuyển hướng `/dashboard` và API trả **HTTP 403**).
+- [ ] Đăng nhập bằng tài khoản Super Admin gốc → mở `/admin`, `/admin/users`, `/admin/content`, `/admin/ai`, `/admin/settings`, `/admin/audit-logs` → thử tạm khóa 1 tài khoản test → xác nhận tài khoản test bị chuyển sang `/account-suspended`, sau đó mở khóa lại và xác nhận nhật ký xuất hiện trong `admin_audit_logs`.
+
+---
+
+## Phân hệ Super Admin & Tạo Tài khoản Super Admin đầu tiên
+
+Phân hệ Super Admin được tách biệt hoàn toàn tại `src/app/(admin)/admin/**` với `AdminShell` độc lập và hệ thống API `/api/admin/**` (không làm thay đổi RLS 20 bảng giáo viên hay giao diện học tập của giáo viên).
+
+### Tạo Super Admin đầu tiên (không hardcode mật khẩu)
+
+1. Đăng ký tài khoản chủ hệ thống bình thường qua `/register` và xác thực email (hoặc tạo user trong **Supabase Auth → Users**).
+2. Chọn **1 trong 2 cách** sau để nâng quyền tài khoản thành Super Admin gốc (`is_protected_root = true`):
+
+**Cách 1 — Chạy 1 câu lệnh SQL trong Supabase SQL Editor (Khuyên dùng cho Production):**
+
+```sql
+UPDATE public.profiles
+SET role = 'super_admin',
+    account_status = 'active',
+    is_protected_root = true,
+    onboarding_completed = true
+WHERE email = 'email-chu-du-an@domain.com';
+```
+
+**Cách 2 — Chạy script CLI server-only (`scripts/bootstrap-super-admin.mjs`):**
+
+```bash
+# Kiểm tra thử không ghi DB (--dry-run)
+node scripts/bootstrap-super-admin.mjs --email=email-chu-du-an@domain.com --dry-run
+
+# Thực thi nâng quyền Super Admin gốc đầu tiên
+node scripts/bootstrap-super-admin.mjs --email=email-chu-du-an@domain.com
+```
+
+> **Bảo vệ tài khoản Super Admin:**
+> - Tài khoản có `is_protected_root = true` không thể bị khóa, hạ quyền hoặc xóa từ API/UI (bảo vệ ở cả tầng API và trigger PostgreSQL `trg_prevent_last_super_admin_loss`).
+> - Hệ thống chặn tự khóa/tự đổi vai trò chính mình và luôn giữ tối thiểu 1 `super_admin` hoạt động.
+> - Khuyến nghị bật **MFA (TOTP Authenticator)** cho tài khoản Super Admin trên Supabase Auth và không chia sẻ `SUPABASE_SERVICE_ROLE_KEY`.
 
 ---
 

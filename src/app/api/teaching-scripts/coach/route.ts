@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { logAiUsageEvent } from "@/lib/admin/ai-usage-logger";
 import { checkSpeakingRateLimit } from "@/lib/ai/speaking/rate-limit";
 import { coachRequestSchema } from "@/lib/ai/teaching-script/schemas";
 import { runTeachingCoachOnServer } from "@/lib/ai/teaching-script/script-service";
@@ -59,19 +60,45 @@ export async function POST(request: Request) {
     );
   }
 
+  const startedAt = Date.now();
+  const userId = authKey.startsWith("coach:") ? authKey.slice(6) : null;
+
   try {
     const result = await runTeachingCoachOnServer(parsed.data);
+    logAiUsageEvent({
+      userId,
+      feature: "teaching_coach",
+      provider: result.provider,
+      model: result.model,
+      runtimeMode: result.runtimeMode,
+      status: "success",
+      latencyMs: Date.now() - startedAt,
+      inputChars: parsed.data.transcript.length,
+      outputItemsCount: 1,
+    });
     return NextResponse.json({
       ok: true,
       ...result,
     });
   } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Không thể nhận xét phần tập giảng.";
+    logAiUsageEvent({
+      userId,
+      feature: "teaching_coach",
+      provider: "ai",
+      model: "",
+      runtimeMode: "ai",
+      status: "failed",
+      latencyMs: Date.now() - startedAt,
+      inputChars: parsed.data.transcript.length,
+      errorMessage: message,
+    });
     return NextResponse.json(
       {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Không thể nhận xét phần tập giảng.",
+        error: message,
       },
       { status: 500 }
     );

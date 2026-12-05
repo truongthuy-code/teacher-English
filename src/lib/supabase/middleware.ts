@@ -22,11 +22,17 @@ const PROTECTED_PREFIXES = [
 ];
 
 const AUTH_PUBLIC_ROUTES = ["/login", "/register", "/forgot-password"];
+const ADMIN_PREFIX = "/admin";
+const SUSPENDED_ROUTE = "/account-suspended";
 
 function isProtectedRoute(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
+}
+
+function isAdminRoute(pathname: string): boolean {
+  return pathname === ADMIN_PREFIX || pathname.startsWith(`${ADMIN_PREFIX}/`);
 }
 
 function isAuthPublicRoute(pathname: string): boolean {
@@ -42,9 +48,21 @@ export async function updateSession(request: NextRequest) {
   // Safe Demo Mode (when Supabase credentials are not configured yet)
   if (!configured) {
     const demoSession = request.cookies.get(DEMO_SESSION_COOKIE)?.value;
+    const hasDemoSession =
+      demoSession === "authenticated" || demoSession === "onboarding";
+
+    if (isAdminRoute(pathname)) {
+      if (!hasDemoSession) {
+        const loginUrl = request.nextUrl.clone();
+        loginUrl.pathname = "/login";
+        loginUrl.searchParams.set("next", `${pathname}${search}`);
+        return NextResponse.redirect(loginUrl);
+      }
+      return NextResponse.next();
+    }
 
     if (isProtectedRoute(pathname)) {
-      if (!demoSession || (demoSession !== "authenticated" && demoSession !== "onboarding")) {
+      if (!hasDemoSession) {
         const loginUrl = request.nextUrl.clone();
         loginUrl.pathname = "/login";
         loginUrl.searchParams.set("next", `${pathname}${search}`);
@@ -86,7 +104,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && isProtectedRoute(pathname)) {
+  if (!user && (isProtectedRoute(pathname) || isAdminRoute(pathname))) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", `${pathname}${search}`);
@@ -96,15 +114,52 @@ export async function updateSession(request: NextRequest) {
   if (user) {
     const { data: profile } = await supabase
       .from("profiles")
-      .select("onboarding_completed")
+      .select("onboarding_completed, role, account_status")
       .eq("id", user.id)
       .maybeSingle();
 
     const onboardingCompleted = Boolean(profile?.onboarding_completed);
+    const role = (profile?.role ?? "teacher") as string;
+    const accountStatus = (profile?.account_status ?? "active") as string;
+    const isSuspended = accountStatus !== "active";
+
+    // Block suspended/disabled accounts from both teacher routes and admin routes
+    if (isSuspended) {
+      if (isProtectedRoute(pathname) || isAdminRoute(pathname)) {
+        const suspendedUrl = request.nextUrl.clone();
+        suspendedUrl.pathname = SUSPENDED_ROUTE;
+        suspendedUrl.search = "";
+        return NextResponse.redirect(suspendedUrl);
+      }
+      return supabaseResponse;
+    }
+
+    // Active accounts should not stay on the suspended page
+    if (pathname === SUSPENDED_ROUTE) {
+      const targetUrl = request.nextUrl.clone();
+      targetUrl.pathname = role === "super_admin" ? "/admin" : "/dashboard";
+      targetUrl.search = "";
+      return NextResponse.redirect(targetUrl);
+    }
+
+    // Strict Super Admin route guard (non-super_admin teachers cannot access /admin/*)
+    if (isAdminRoute(pathname)) {
+      if (role !== "super_admin") {
+        const fallbackUrl = request.nextUrl.clone();
+        fallbackUrl.pathname = "/dashboard";
+        fallbackUrl.search = "";
+        return NextResponse.redirect(fallbackUrl);
+      }
+      return supabaseResponse;
+    }
 
     if (isAuthPublicRoute(pathname)) {
       const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = onboardingCompleted ? "/dashboard" : "/onboarding";
+      if (role === "super_admin") {
+        targetUrl.pathname = "/admin";
+      } else {
+        targetUrl.pathname = onboardingCompleted ? "/dashboard" : "/onboarding";
+      }
       targetUrl.search = "";
       return NextResponse.redirect(targetUrl);
     }

@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { logAiUsageEvent } from "@/lib/admin/ai-usage-logger";
+import { getSafeAiRuntimeInfo } from "@/lib/ai/config";
 import { aiLessonGeneratorService } from "@/lib/ai/lesson-generator-service";
 import { AI_GENERATOR_GOALS } from "@/lib/ai/schemas";
 import { checkSpeakingRateLimit } from "@/lib/ai/speaking/rate-limit";
@@ -102,6 +104,9 @@ export async function POST(request: Request) {
     );
   }
 
+  const startedAt = Date.now();
+  const userId = authKey.startsWith("ai-gen:") ? authKey.slice(7) : null;
+
   try {
     if (parsed.data.action === "generate") {
       const result = await aiLessonGeneratorService.generateLesson({
@@ -113,6 +118,17 @@ export async function POST(request: Request) {
         learningGoal: parsed.data.learningGoal,
         selectedLevels: parsed.data.selectedLevels,
         levelCounts: parsed.data.levelCounts,
+      });
+      logAiUsageEvent({
+        userId,
+        feature: "lesson_generator",
+        provider: result.provider,
+        model: result.model,
+        runtimeMode: result.mode,
+        status: "success",
+        latencyMs: Date.now() - startedAt,
+        inputChars: parsed.data.sourceText.length,
+        outputItemsCount: result.items.length,
       });
       return NextResponse.json({ ok: true, result });
     }
@@ -128,12 +144,35 @@ export async function POST(request: Request) {
       count: parsed.data.action === "regenerate-item" ? 1 : parsed.data.count,
       existingSentences: parsed.data.existingSentences,
     });
+    const aiInfo = getSafeAiRuntimeInfo();
+    logAiUsageEvent({
+      userId,
+      feature: "lesson_generator",
+      provider: extra.mode === "ai" ? aiInfo.provider : "demo",
+      model: extra.mode === "ai" ? aiInfo.model : "demo-illustrative",
+      runtimeMode: extra.mode,
+      status: "success",
+      latencyMs: Date.now() - startedAt,
+      inputChars: parsed.data.sourceText.length,
+      outputItemsCount: extra.items.length,
+    });
     return NextResponse.json({ ok: true, ...extra });
   } catch (err) {
     const message =
       err instanceof Error
         ? err.message
         : "Đã xảy ra lỗi khi gọi AI Lesson Generator.";
+    logAiUsageEvent({
+      userId,
+      feature: "lesson_generator",
+      provider: "ai",
+      model: "",
+      runtimeMode: "ai",
+      status: "failed",
+      latencyMs: Date.now() - startedAt,
+      inputChars: parsed.data.sourceText.length,
+      errorMessage: message,
+    });
     return NextResponse.json({ ok: false, error: message }, { status: 422 });
   }
 }
