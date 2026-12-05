@@ -152,8 +152,15 @@ export async function PATCH(request: Request) {
     .single();
 
   if (error) {
+    console.error("[api/profile] upsert failed:", error.code, error.message);
+    const detail =
+      error.code === "42P01"
+        ? "Bảng public.profiles chưa tồn tại trên Supabase. Vui lòng chạy các tệp SQL migration trong supabase/migrations/."
+        : error.code === "42501"
+          ? "Không có quyền cập nhật hồ sơ (kiểm tra RLS policy của bảng public.profiles)."
+          : `Không thể lưu hồ sơ lên Supabase (${error.code ?? "DB"}: ${error.message}).`;
     return NextResponse.json(
-      { error: "Không thể lưu hồ sơ lên Supabase. Vui lòng thử lại." },
+      { error: detail },
       { status: 500 }
     );
   }

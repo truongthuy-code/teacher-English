@@ -112,15 +112,31 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user) {
-    const { data: profile } = await supabase
+    let onboardingCompleted = false;
+    let role = "teacher";
+    let accountStatus = "active";
+
+    const { data: fullProfile, error: fullProfileError } = await supabase
       .from("profiles")
       .select("onboarding_completed, role, account_status")
       .eq("id", user.id)
       .maybeSingle();
 
-    const onboardingCompleted = Boolean(profile?.onboarding_completed);
-    const role = (profile?.role ?? "teacher") as string;
-    const accountStatus = (profile?.account_status ?? "active") as string;
+    if (fullProfileError) {
+      // Backward-compatible fallback if Migration 0009 (role/account_status) has not been run yet.
+      // Fail-closed for admin access (role stays "teacher") while keeping teacher login & onboarding working.
+      const { data: basicProfile } = await supabase
+        .from("profiles")
+        .select("onboarding_completed")
+        .eq("id", user.id)
+        .maybeSingle();
+      onboardingCompleted = Boolean(basicProfile?.onboarding_completed);
+    } else {
+      onboardingCompleted = Boolean(fullProfile?.onboarding_completed);
+      role = (fullProfile?.role ?? "teacher") as string;
+      accountStatus = (fullProfile?.account_status ?? "active") as string;
+    }
+
     const isSuspended = accountStatus !== "active";
 
     // Block suspended/disabled accounts from both teacher routes and admin routes

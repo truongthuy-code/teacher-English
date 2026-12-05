@@ -6,6 +6,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { learningRepository } from "@/services/learning/demo-repository";
 import type { SupabaseProfileRow } from "@/types";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Thiết lập hồ sơ giáo viên",
 };

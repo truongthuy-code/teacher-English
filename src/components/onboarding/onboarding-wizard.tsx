@@ -178,67 +178,75 @@ export function OnboardingWizard({
     setError(null);
     setSaving(true);
 
-    const primarySubject = selectedSubjects[0];
-    const cleanName = displayName.trim() || "Giáo viên";
-    const subjectNames = selectedSubjects.slice(0, 2).map((s) => s.name).join(" & ");
+    try {
+      const primarySubject = selectedSubjects[0];
+      const cleanName = displayName.trim() || "Giáo viên";
+      const subjectNames = selectedSubjects.slice(0, 2).map((s) => s.name).join(" & ");
 
-    const updatedProfile: TeacherProfile = {
-      ...initialProfile,
-      displayName: cleanName,
-      fullName: cleanName,
-      email: email.trim() || initialProfile.email,
-      roleTitle: subjectNames
-        ? `Giáo viên ${subjectNames}`
-        : `Giáo viên ${educationLevel}`,
-      educationLevel,
-      schoolName: schoolName.trim(),
-      country,
-      primarySubjectId: primarySubject?.id ?? "sub-informatics",
-      activeSubjectIds: selectedSubjectIds,
-      englishStartLevel: englishLevel,
-      learningGoals,
-      dailyGoalMinutes: dailyMinutes,
-      dailyGoalSentences: minutesToDailySentenceTarget(dailyMinutes),
-      onboardingCompleted: true,
-      avatarInitials: computeInitials(cleanName, email),
-    };
+      const updatedProfile: TeacherProfile = {
+        ...initialProfile,
+        displayName: cleanName,
+        fullName: cleanName,
+        email: email.trim() || initialProfile.email,
+        roleTitle: subjectNames
+          ? `Giáo viên ${subjectNames}`
+          : `Giáo viên ${educationLevel}`,
+        educationLevel,
+        schoolName: schoolName.trim(),
+        country,
+        primarySubjectId: primarySubject?.id ?? "sub-informatics",
+        activeSubjectIds: selectedSubjectIds,
+        englishStartLevel: englishLevel,
+        learningGoals,
+        dailyGoalMinutes: dailyMinutes,
+        dailyGoalSentences: minutesToDailySentenceTarget(dailyMinutes),
+        onboardingCompleted: true,
+        avatarInitials: computeInitials(cleanName, email),
+      };
 
-    if (authMode === "supabase") {
-      const result = await persistProfileToBackend(updatedProfile);
-      if (!result.ok) {
-        setSaving(false);
-        setError(result.error ?? "Không thể lưu hồ sơ lên Supabase.");
-        return;
+      if (authMode === "supabase") {
+        const result = await persistProfileToBackend(updatedProfile);
+        if (!result.ok) {
+          setSaving(false);
+          setError(result.error ?? "Không thể lưu hồ sơ lên Supabase.");
+          return;
+        }
+      } else {
+        // Safe Demo Mode: persist locally and promote demo cookie from onboarding -> authenticated
+        try {
+          const existingRaw = window.localStorage.getItem(DEMO_STORE_KEY);
+          const existing = existingRaw
+            ? (JSON.parse(existingRaw) as Record<string, unknown>)
+            : {};
+          const syncedSubjects = allSubjects.map((sub) => ({
+            ...sub,
+            isSelected: selectedSubjectIds.includes(sub.id),
+          }));
+          window.localStorage.setItem(
+            DEMO_STORE_KEY,
+            JSON.stringify({
+              ...existing,
+              teacher: updatedProfile,
+              subjects: syncedSubjects,
+            })
+          );
+          window.localStorage.removeItem(DEMO_DRAFT_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+        await enterDemoMode("authenticated");
       }
-    } else {
-      // Safe Demo Mode: persist locally and promote demo cookie from onboarding -> authenticated
-      try {
-        const existingRaw = window.localStorage.getItem(DEMO_STORE_KEY);
-        const existing = existingRaw
-          ? (JSON.parse(existingRaw) as Record<string, unknown>)
-          : {};
-        const syncedSubjects = allSubjects.map((sub) => ({
-          ...sub,
-          isSelected: selectedSubjectIds.includes(sub.id),
-        }));
-        window.localStorage.setItem(
-          DEMO_STORE_KEY,
-          JSON.stringify({
-            ...existing,
-            teacher: updatedProfile,
-            subjects: syncedSubjects,
-          })
-        );
-        window.localStorage.removeItem(DEMO_DRAFT_KEY);
-      } catch {
-        // Ignore storage errors
-      }
-      await enterDemoMode("authenticated");
+
+      // Full navigation avoids stale Next.js App Router redirect cache (/dashboard -> /onboarding)
+      window.location.assign(destination);
+    } catch (err) {
+      setSaving(false);
+      setError(
+        err instanceof Error
+          ? `Lỗi kết nối khi lưu hồ sơ: ${err.message}`
+          : "Đã xảy ra lỗi không mong muốn khi hoàn tất hồ sơ. Vui lòng thử lại."
+      );
     }
-
-    setSaving(false);
-    router.push(destination);
-    router.refresh();
   };
 
   const handleSignOut = async () => {
@@ -695,6 +703,10 @@ export function OnboardingWizard({
                     . Bạn có thể vào Dashboard xem lộ trình hôm nay hoặc tải ngay một giáo án lên.
                   </p>
                 </div>
+
+                {error ? (
+                  <ErrorBanner title={error} />
+                ) : null}
 
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <Button
