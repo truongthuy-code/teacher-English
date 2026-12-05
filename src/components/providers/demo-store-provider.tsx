@@ -30,6 +30,7 @@ import type {
   SentenceItem,
   SentenceLearningStatus,
   SentenceProgressRecord,
+  SpeakingSessionRecord,
   SrsRating,
   SubjectIconKey,
   SubjectItem,
@@ -53,6 +54,7 @@ interface PersistedDemoPayload {
   vocabularyProgress?: Record<string, VocabularyProgressRecord>;
   quizAttempts?: QuizAttemptRecord[];
   recentWrongSentenceIds?: string[];
+  speakingSessions?: SpeakingSessionRecord[];
   resumeState: LearningResumeState;
 }
 
@@ -119,6 +121,7 @@ interface DemoStoreContextValue {
   vocabularyProgress: Record<string, VocabularyProgressRecord>;
   quizAttempts: QuizAttemptRecord[];
   recentWrongSentenceIds: string[];
+  speakingSessions: SpeakingSessionRecord[];
   stats: DashboardStats;
   resumeState: LearningResumeState;
   // Subjects CRUD
@@ -199,6 +202,7 @@ interface DemoStoreContextValue {
     }
   ) => { updated: ReviewScheduleRecord; intervalLabel: string };
   saveQuizAttempt: (attempt: QuizAttemptRecord) => Promise<{ ok: boolean; mode: string }>;
+  saveSpeakingSession: (session: SpeakingSessionRecord) => void;
   updateResumeState: (next: LearningResumeState) => void;
   updateTeacherProfile: (partial: Partial<TeacherProfile>) => void;
   resetDemoData: () => void;
@@ -322,6 +326,9 @@ export function DemoStoreProvider({
     "sent-inf-07",
     "sent-math-03",
   ]);
+  const [speakingSessions, setSpeakingSessions] = useState<
+    SpeakingSessionRecord[]
+  >([]);
   const [resumeState, setResumeState] =
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
@@ -399,6 +406,9 @@ export function DemoStoreProvider({
         if (Array.isArray(parsed.recentWrongSentenceIds)) {
           setRecentWrongSentenceIds(parsed.recentWrongSentenceIds);
         }
+        if (Array.isArray(parsed.speakingSessions)) {
+          setSpeakingSessions(parsed.speakingSessions);
+        }
 
         if (parsed.resumeState) setResumeState(parsed.resumeState);
       }
@@ -425,6 +435,7 @@ export function DemoStoreProvider({
         vocabularyProgress,
         quizAttempts,
         recentWrongSentenceIds,
+        speakingSessions,
         resumeState,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -446,6 +457,7 @@ export function DemoStoreProvider({
     vocabularyProgress,
     quizAttempts,
     recentWrongSentenceIds,
+    speakingSessions,
     resumeState,
   ]);
 
@@ -1411,6 +1423,21 @@ export function DemoStoreProvider({
     [sentences, authMode]
   );
 
+  const saveSpeakingSession = useCallback((session: SpeakingSessionRecord) => {
+    setSpeakingSessions((prev) => {
+      const others = prev.filter((item) => item.id !== session.id);
+      return [session, ...others].slice(0, 30);
+    });
+
+    void fetch("/api/speaking/sessions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(session),
+    }).catch(() => {
+      // Non-blocking sync
+    });
+  }, []);
+
   const updateResumeState = useCallback((next: LearningResumeState) => {
     setResumeState((prev) => {
       if (
@@ -1446,6 +1473,7 @@ export function DemoStoreProvider({
     setVocabularyProgress(resetSrs.vocabularyProgress);
     setQuizAttempts([]);
     setRecentWrongSentenceIds(["sent-inf-07", "sent-math-03"]);
+    setSpeakingSessions([]);
     setResumeState(DEFAULT_RESUME_STATE);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1477,6 +1505,7 @@ export function DemoStoreProvider({
       vocabularyProgress,
       quizAttempts,
       recentWrongSentenceIds,
+      speakingSessions,
       stats,
       resumeState,
       toggleSubject,
@@ -1510,6 +1539,7 @@ export function DemoStoreProvider({
       saveSentencePersonalNote,
       recordSrsReview,
       saveQuizAttempt,
+      saveSpeakingSession,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,
@@ -1528,6 +1558,7 @@ export function DemoStoreProvider({
       vocabularyProgress,
       quizAttempts,
       recentWrongSentenceIds,
+      speakingSessions,
       stats,
       resumeState,
       toggleSubject,
@@ -1561,6 +1592,7 @@ export function DemoStoreProvider({
       saveSentencePersonalNote,
       recordSrsReview,
       saveQuizAttempt,
+      saveSpeakingSession,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,

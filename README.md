@@ -123,6 +123,7 @@ npm run start
    - `supabase/migrations/202612040004_create_ai_lesson_generator.sql` — các bảng `ai_generations`, `learning_items`, `vocabulary_items`, `sentence_patterns` liên kết `user_id`, `lesson_id`, `document_id` với RLS nghiêm ngặt.
    - `supabase/migrations/202612040005_create_learning_progress.sql` — bảng `public.sentence_progress` lưu trạng thái học từng câu (`new`, `learning`, `known`, `review_due`), số lần học, số lần trả lời đúng, thời gian học (giây), yêu thích và ghi chú cá nhân có RLS.
    - `supabase/migrations/202612040006_create_flashcards_quizzes_srs.sql` — 5 bảng `quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress` phục vụ lưu lịch sử làm bài kiểm tra thật và lịch ôn Spaced Repetition SM-2 có RLS.
+   - `supabase/migrations/202612040007_create_speaking_sessions.sql` — 2 bảng `speaking_sessions`, `speaking_messages` lưu lịch sử hội thoại luyện nói và phản hồi AI có RLS nghiêm ngặt.
 
 ### Cấu hình AI Lesson Generator (Server-side)
 
@@ -224,3 +225,11 @@ Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế 
 - [x] **Thuật toán Spaced Repetition SM-2 (`src/services/srs/sm2.ts`):** Quản lý 4 trạng thái (`New`, `Learning`, `Review`, `Mastered`), tự động tăng tần suất khi chọn *Chưa nhớ* (+10 phút), ôn sớm khi chọn *Khó nhớ* (+12 giờ) và giãn khoảng cách khi chọn *Đã nhớ* (+1 → +3 → +7 ngày → Mastered).
 - [x] **Daily Review trên Dashboard (`DailyReviewCard`):** Hiển thị trực tiếp số *Câu đến hạn ôn*, *Từ đến hạn ôn*, *Câu khó*, *Câu sai gần đây* cùng nút **"Ôn tập 5 phút"** mở phiên ôn tập ưu tiên có đồng hồ đếm ngược.
 - [x] **Database & API:** Migration `supabase/migrations/202612040006_create_flashcards_quizzes_srs.sql` cho 5 bảng (`quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress`) có RLS nghiêm ngặt, kèm API `/api/quizzes/attempts` và `/api/srs/review`.
+
+### Giai đoạn 9 — AI Speaking & AI Teaching Practice (Hoàn thành)
+
+- [x] **Speaking Dashboard 6 chế độ (`/speaking`):** *Practice Sentences*, *Everyday Conversation*, *Classroom English* (AI đóng vai học sinh hỏi đáp trực tiếp trên lớp), *Subject Conversation*, *Teaching Practice* (chọn Môn học, Bài học, Thời gian luyện, Cấp độ, Tình huống → AI giao nhiệm vụ tập giảng kèm đồng hồ) và *Free Conversation*.
+- [x] **Voice Interface & Speech-to-Text (`src/services/speech/voice-recorder-service.ts`, `VoiceRecorderPanel`):** Nút microphone lớn, hiển thị trạng thái recording kèm bộ đếm thời gian, ghi âm thật bằng `MediaRecorder` để **Phát lại** giọng của chính giáo viên, Speech-to-Text chuyển lời nói thành **Transcript** theo thời gian thực, nút **Dừng**, **Trả lời lại** và xử lý rõ lỗi khi microphone bị từ chối quyền hoặc không có thiết bị.
+- [x] **Hội thoại AI thích nghi trình độ & hành vi khuyến khích:** Với người mất gốc / A1, AI dùng câu ngắn, đọc chậm (`0.75x`), mỗi lần chỉ hỏi 1 câu, có nút nghe AI + giải thích tiếng Việt; lưu lịch sử hội thoại và tự động đọc phản hồi AI (bật/tắt).
+- [x] **AI Feedback 5 tiêu chí + 3 cấp độ gợi ý + Đánh giá phát âm trung thực (`AiFeedbackPanel`):** Nhận xét *Grammar*, *Vocabulary*, *Naturalness*, *Clarity*, *Subject Accuracy*; viết lại câu gợi ý theo 3 mức *Simple*, *Natural*, *Professional* (có nút nghe chuẩn/chậm từng mức); ước lượng *Pronunciation*, *Fluency (từ/phút)*, *Intelligibility*, *Stress*, *Pauses* kèm thông báo trung thực khi chỉ dùng Speech-to-Text thông thường.
+- [x] **API bảo mật & giới hạn sử dụng:** Xử lý server-side qua `/api/speaking/respond` (không lộ API key, có rate limit 25 lượt/10 phút, Chế độ Demo minh họa rõ ràng khi chưa có API key), `/api/speaking/sessions` và migration `supabase/migrations/202612040007_create_speaking_sessions.sql`.

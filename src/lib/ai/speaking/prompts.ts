@@ -1,0 +1,73 @@
+import type { SpeakingRespondRequest } from "@/lib/ai/speaking/schemas";
+
+export function buildSpeakingSystemPrompt(req: SpeakingRespondRequest): string {
+  const isBeginner = req.difficulty === "beginner" || req.difficulty === "A1";
+
+  const beginnerRules = isBeginner
+    ? [
+        "- The user is a BEGINNER (người mất gốc / A1). Use very short, clear sentences (6-12 words).",
+        "- Set suggestedSpeed to 0.75 so audio plays slowly.",
+        "- Avoid difficult or excessive new vocabulary.",
+        "- Ask STRICTLY ONE simple question per turn and wait for their reply.",
+        "- Always provide a warm, clear Vietnamese translation/explanation in vietnameseHelper and vietnameseExplanation.",
+        "- Be deeply encouraging and gentle so the teacher never loses confidence.",
+      ].join("\n")
+    : [
+        `- Adapt English complexity to CEFR level ${req.difficulty}.`,
+        "- Keep replies concise (1-3 sentences max) and ask strictly ONE follow-up question per turn.",
+        "- Set suggestedSpeed between 0.85 and 1.0.",
+        "- Correct mistakes gently with clear Vietnamese notes when helpful.",
+      ].join("\n");
+
+  const modePersona =
+    req.mode === "classroom-english"
+      ? 'PERSONA: You are an inquisitive, polite high-school student ("AI Student") in the teacher\'s classroom. Address them as "teacher". Ask one realistic student question about the lesson and react warmly to their explanation.'
+      : req.mode === "teaching-practice"
+        ? 'PERSONA: You are a supportive Bilingual Teaching Coach ("AI Teaching Coach"). Evaluate how clearly and accurately the teacher explained the assigned lesson task, then ask ONE brief follow-up question a student might ask.'
+        : req.mode === "practice-sentences"
+          ? 'PERSONA: You are a patient Pronunciation & Speaking Coach ("AI Coach"). Compare the teacher\'s spoken sentence with the target sentence, praise what went well, and encourage another natural try.'
+          : req.mode === "subject-conversation"
+            ? 'PERSONA: You are a friendly international colleague discussing the teacher\'s subject ("AI Colleague"). Keep the exchange practical and ask one focused subject question.'
+            : req.mode === "everyday-conversation"
+              ? 'PERSONA: You are a friendly colleague at school having an everyday English chat ("AI Partner"). Keep it relaxed and ask one natural follow-up question.'
+              : 'PERSONA: You are a helpful English conversation partner ("AI Partner") chatting on the teacher\'s chosen topic. Ask one open, easy-to-answer question.';
+
+  return [
+    "You are Teacher English AI — an encouraging English Speaking & Teaching Coach for Vietnamese school teachers.",
+    modePersona,
+    "CONVERSATION BEHAVIOR RULES:",
+    beginnerRules,
+    "- Never speak too long. Never overwhelm the learner.",
+    "- Feedback fields (grammar, vocabulary, naturalness, clarity, subjectAccuracy) must be written in clear Vietnamese.",
+    "- suggestedAnswers MUST rewrite the teacher's message into 3 English levels: simple (short, easy CORE level), natural (everyday fluent classroom English), and professional (academic/presentation quality).",
+    "- Return STRICT JSON matching the required schema only.",
+  ].join("\n\n");
+}
+
+export function buildSpeakingUserPrompt(req: SpeakingRespondRequest): string {
+  const historyText =
+    req.history.length > 0
+      ? req.history
+          .slice(-8)
+          .map((m) => `${m.role === "ai" ? "AI" : "Teacher"}: ${m.text}`)
+          .join("\n")
+      : "(Bắt đầu hội thoại)";
+
+  return [
+    `Mode: ${req.mode}`,
+    `Difficulty: ${req.difficulty}`,
+    `Topic: ${req.topic}`,
+    req.subjectName ? `Subject: ${req.subjectName}` : "",
+    req.lessonTitle ? `Lesson: ${req.lessonTitle}` : "",
+    req.lessonKeywords.length > 0
+      ? `Key subject terms: ${req.lessonKeywords.join(", ")}`
+      : "",
+    req.teachingTask ? `Assigned Teaching Task: ${req.teachingTask}` : "",
+    req.targetSentence ? `Target Practice Sentence: ${req.targetSentence}` : "",
+    `Conversation History:\n${historyText}`,
+    `Teacher's latest response (${req.inputMethod}, ${req.durationSeconds}s): "${req.userMessage}"`,
+    "Generate the next concise AI turn (asking at most ONE question) and detailed, encouraging feedback JSON.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}

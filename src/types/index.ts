@@ -306,6 +306,88 @@ export interface SpeakingPrompt {
   estimatedSeconds: number;
 }
 
+// === Stage 9: AI Speaking & AI Teaching Practice ===
+
+export type SpeakingModeId =
+  | "practice-sentences"
+  | "everyday-conversation"
+  | "classroom-english"
+  | "subject-conversation"
+  | "teaching-practice"
+  | "free-conversation";
+
+export type SpeakingDifficulty = "beginner" | "A1" | "A2" | "B1" | "B2" | "C1";
+
+export type TeachingScenarioType =
+  | "introduce-lesson"
+  | "explain-concept"
+  | "classroom-qa"
+  | "guide-practice"
+  | "summarize-lesson";
+
+export interface SpeakingFeedbackSection {
+  score: number; // 0-100
+  summary: string;
+  issues: string[];
+  tips: string[];
+}
+
+export interface PronunciationAssessment {
+  isEstimatedFromSttOnly: boolean;
+  disclaimer: string;
+  pronunciation: { score: number | null; note: string };
+  fluency: { score: number | null; wordsPerMinute: number | null; note: string };
+  intelligibility: { score: number | null; note: string };
+  stress: { note: string; keyWords: string[] };
+  pauses: { note: string };
+}
+
+export interface SpeakingAiFeedback {
+  grammar: SpeakingFeedbackSection;
+  vocabulary: SpeakingFeedbackSection;
+  naturalness: SpeakingFeedbackSection;
+  clarity: SpeakingFeedbackSection;
+  subjectAccuracy: SpeakingFeedbackSection;
+  suggestedAnswers: {
+    simple: string;
+    natural: string;
+    professional: string;
+  };
+  pronunciation: PronunciationAssessment;
+  encouragementVi: string;
+  vietnameseExplanation: string;
+}
+
+export interface SpeakingMessageItem {
+  id: string;
+  role: "ai" | "user";
+  speakerLabel: string; // e.g., "AI Student", "AI Coach", "Giáo viên"
+  text: string;
+  vietnameseHelper?: string;
+  suggestedSpeed?: number;
+  createdAt: string;
+  inputMethod?: "voice" | "text";
+  durationSeconds?: number;
+  feedback?: SpeakingAiFeedback;
+}
+
+export interface SpeakingSessionRecord {
+  id: string;
+  mode: SpeakingModeId;
+  title: string;
+  topic: string;
+  difficulty: SpeakingDifficulty;
+  subjectId?: string;
+  subjectName?: string;
+  lessonId?: string;
+  lessonTitle?: string;
+  teachingTask?: string;
+  runtimeMode: "ai" | "demo";
+  createdAt: string;
+  updatedAt: string;
+  messages: SpeakingMessageItem[];
+}
+
 export interface TeachingPhrase {
   id: string;
   phase: "warm-up" | "instruction" | "explanation" | "qa" | "wrap-up";
