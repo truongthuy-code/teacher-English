@@ -8,6 +8,7 @@ import {
   Home,
   Layers,
   Mic,
+  Presentation,
   Settings,
   type LucideIcon,
 } from "lucide-react";
@@ -76,6 +77,14 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
     section: "practice",
   },
   {
+    id: "teaching-assistant",
+    label: "Trợ lý kịch bản AI",
+    shortLabel: "Kịch bản AI",
+    href: "/teaching-assistant",
+    icon: Presentation,
+    section: "practice",
+  },
+  {
     id: "flashcards",
     label: "Flashcards & Ôn tập",
     shortLabel: "Flashcards",
@@ -134,6 +143,10 @@ export const PAGE_TITLE_MAP: Record<string, { title: string; subtitle: string }>
   "/teaching": {
     title: "English for Teaching",
     subtitle: "Mẫu câu tiếng Anh đứng lớp theo từng hoạt động tiết học",
+  },
+  "/teaching-assistant": {
+    title: "AI Teaching Script Generator",
+    subtitle: "Chuyển giáo án thành kịch bản giảng dạy tiếng Anh 12 phần, Slide Mode & AI Teaching Coach",
   },
   "/flashcards": {
     title: "Flashcards & Ôn tập SM-2",

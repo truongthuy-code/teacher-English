@@ -35,6 +35,7 @@ import type {
   SubjectIconKey,
   SubjectItem,
   TeacherProfile,
+  TeachingScriptRecord,
   TopicItem,
   VocabularyProgressRecord,
 } from "@/types";
@@ -55,6 +56,7 @@ interface PersistedDemoPayload {
   quizAttempts?: QuizAttemptRecord[];
   recentWrongSentenceIds?: string[];
   speakingSessions?: SpeakingSessionRecord[];
+  teachingScripts?: TeachingScriptRecord[];
   resumeState: LearningResumeState;
 }
 
@@ -122,6 +124,7 @@ interface DemoStoreContextValue {
   quizAttempts: QuizAttemptRecord[];
   recentWrongSentenceIds: string[];
   speakingSessions: SpeakingSessionRecord[];
+  teachingScripts: TeachingScriptRecord[];
   stats: DashboardStats;
   resumeState: LearningResumeState;
   // Subjects CRUD
@@ -203,6 +206,9 @@ interface DemoStoreContextValue {
   ) => { updated: ReviewScheduleRecord; intervalLabel: string };
   saveQuizAttempt: (attempt: QuizAttemptRecord) => Promise<{ ok: boolean; mode: string }>;
   saveSpeakingSession: (session: SpeakingSessionRecord) => void;
+  saveTeachingScript: (
+    script: TeachingScriptRecord
+  ) => Promise<{ ok: boolean; mode: string }>;
   updateResumeState: (next: LearningResumeState) => void;
   updateTeacherProfile: (partial: Partial<TeacherProfile>) => void;
   resetDemoData: () => void;
@@ -329,6 +335,9 @@ export function DemoStoreProvider({
   const [speakingSessions, setSpeakingSessions] = useState<
     SpeakingSessionRecord[]
   >([]);
+  const [teachingScripts, setTeachingScripts] = useState<
+    TeachingScriptRecord[]
+  >([]);
   const [resumeState, setResumeState] =
     useState<LearningResumeState>(DEFAULT_RESUME_STATE);
   const [hydrated, setHydrated] = useState(false);
@@ -409,6 +418,9 @@ export function DemoStoreProvider({
         if (Array.isArray(parsed.speakingSessions)) {
           setSpeakingSessions(parsed.speakingSessions);
         }
+        if (Array.isArray(parsed.teachingScripts)) {
+          setTeachingScripts(parsed.teachingScripts);
+        }
 
         if (parsed.resumeState) setResumeState(parsed.resumeState);
       }
@@ -436,6 +448,7 @@ export function DemoStoreProvider({
         quizAttempts,
         recentWrongSentenceIds,
         speakingSessions,
+        teachingScripts,
         resumeState,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -458,6 +471,7 @@ export function DemoStoreProvider({
     quizAttempts,
     recentWrongSentenceIds,
     speakingSessions,
+    teachingScripts,
     resumeState,
   ]);
 
@@ -1438,6 +1452,30 @@ export function DemoStoreProvider({
     });
   }, []);
 
+  const saveTeachingScript = useCallback(
+    async (
+      script: TeachingScriptRecord
+    ): Promise<{ ok: boolean; mode: string }> => {
+      setTeachingScripts((prev) => {
+        const others = prev.filter((item) => item.id !== script.id);
+        return [script, ...others].slice(0, 30);
+      });
+
+      try {
+        const res = await fetch("/api/teaching-scripts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(script),
+        });
+        const data = (await res.json()) as { ok?: boolean; mode?: string };
+        return { ok: Boolean(res.ok && data.ok), mode: data.mode ?? authMode };
+      } catch {
+        return { ok: true, mode: authMode };
+      }
+    },
+    [authMode]
+  );
+
   const updateResumeState = useCallback((next: LearningResumeState) => {
     setResumeState((prev) => {
       if (
@@ -1474,6 +1512,7 @@ export function DemoStoreProvider({
     setQuizAttempts([]);
     setRecentWrongSentenceIds(["sent-inf-07", "sent-math-03"]);
     setSpeakingSessions([]);
+    setTeachingScripts([]);
     setResumeState(DEFAULT_RESUME_STATE);
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -1506,6 +1545,7 @@ export function DemoStoreProvider({
       quizAttempts,
       recentWrongSentenceIds,
       speakingSessions,
+      teachingScripts,
       stats,
       resumeState,
       toggleSubject,
@@ -1540,6 +1580,7 @@ export function DemoStoreProvider({
       recordSrsReview,
       saveQuizAttempt,
       saveSpeakingSession,
+      saveTeachingScript,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,
@@ -1559,6 +1600,7 @@ export function DemoStoreProvider({
       quizAttempts,
       recentWrongSentenceIds,
       speakingSessions,
+      teachingScripts,
       stats,
       resumeState,
       toggleSubject,
@@ -1593,6 +1635,7 @@ export function DemoStoreProvider({
       recordSrsReview,
       saveQuizAttempt,
       saveSpeakingSession,
+      saveTeachingScript,
       updateResumeState,
       updateTeacherProfile,
       resetDemoData,

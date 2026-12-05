@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Copy, Volume2 } from "lucide-react";
+import Link from "next/link";
+import { Check, Copy, Sparkles, Volume2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -50,6 +51,14 @@ export function TeachingView({ phrases }: TeachingViewProps) {
       <PageHeader
         title="English for Teaching"
         description="Bộ mẫu câu đứng lớp thiết thực giúp giáo viên ứng dụng tiếng Anh tự nhiên trong từng hoạt động tiết học."
+        action={
+          <Button asChild size="sm">
+            <Link href="/teaching-assistant">
+              <Sparkles className="h-4 w-4" />
+              Tạo kịch bản giảng dạy AI
+            </Link>
+          </Button>
+        }
       />
 
       <div className="flex flex-wrap gap-2">

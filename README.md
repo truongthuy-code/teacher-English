@@ -124,6 +124,7 @@ npm run start
    - `supabase/migrations/202612040005_create_learning_progress.sql` — bảng `public.sentence_progress` lưu trạng thái học từng câu (`new`, `learning`, `known`, `review_due`), số lần học, số lần trả lời đúng, thời gian học (giây), yêu thích và ghi chú cá nhân có RLS.
    - `supabase/migrations/202612040006_create_flashcards_quizzes_srs.sql` — 5 bảng `quiz_attempts`, `quiz_questions`, `quiz_answers`, `review_schedule`, `vocabulary_progress` phục vụ lưu lịch sử làm bài kiểm tra thật và lịch ôn Spaced Repetition SM-2 có RLS.
    - `supabase/migrations/202612040007_create_speaking_sessions.sql` — 2 bảng `speaking_sessions`, `speaking_messages` lưu lịch sử hội thoại luyện nói và phản hồi AI có RLS nghiêm ngặt.
+   - `supabase/migrations/202612040008_create_teaching_scripts.sql` — bảng `public.teaching_scripts` lưu kịch bản giảng dạy 12 phần & Slide Mode của giáo viên có RLS.
 
 ### Cấu hình AI Lesson Generator (Server-side)
 
@@ -233,3 +234,12 @@ Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế 
 - [x] **Hội thoại AI thích nghi trình độ & hành vi khuyến khích:** Với người mất gốc / A1, AI dùng câu ngắn, đọc chậm (`0.75x`), mỗi lần chỉ hỏi 1 câu, có nút nghe AI + giải thích tiếng Việt; lưu lịch sử hội thoại và tự động đọc phản hồi AI (bật/tắt).
 - [x] **AI Feedback 5 tiêu chí + 3 cấp độ gợi ý + Đánh giá phát âm trung thực (`AiFeedbackPanel`):** Nhận xét *Grammar*, *Vocabulary*, *Naturalness*, *Clarity*, *Subject Accuracy*; viết lại câu gợi ý theo 3 mức *Simple*, *Natural*, *Professional* (có nút nghe chuẩn/chậm từng mức); ước lượng *Pronunciation*, *Fluency (từ/phút)*, *Intelligibility*, *Stress*, *Pauses* kèm thông báo trung thực khi chỉ dùng Speech-to-Text thông thường.
 - [x] **API bảo mật & giới hạn sử dụng:** Xử lý server-side qua `/api/speaking/respond` (không lộ API key, có rate limit 25 lượt/10 phút, Chế độ Demo minh họa rõ ràng khi chưa có API key), `/api/speaking/sessions` và migration `supabase/migrations/202612040007_create_speaking_sessions.sql`.
+
+### Giai đoạn 10 — AI English Teaching Script Generator (Hoàn thành)
+
+- [x] **Trang tạo kịch bản giảng dạy (`/teaching-assistant`):** Cho phép chọn Môn học, Bài học, Giáo án/Tài liệu nguồn (kể cả PPTX), Trình độ tiếng Anh và **4 mức độ kịch bản** (*Level 1: Basic classroom English*, *Level 2: Natural teacher English*, *Level 3: Professional teaching English*, *Level 4: Full English lesson*).
+- [x] **Cấu trúc kịch bản 12 phần chuẩn sư phạm:** Đầy đủ *Opening*, *Warm-up*, *Review*, *Introduction*, *Explanation*, *Instructions*, *Questions*, *Classroom interaction*, *Transition*, *Assessment*, *Summary*, *Homework*. Mỗi câu đều có câu tiếng Anh, dịch tiếng Việt, IPA, nút nghe chuẩn/chậm, ngữ cảnh giảng dạy, cách nói thay thế (`alternativeExpressions`), từ vựng và cấp độ.
+- [x] **Biên tập, Nghe toàn bài & Xuất tệp thật:** Hỗ trợ chỉnh câu, xóa câu, thêm câu, di chuyển thứ tự, tạo lại từng phần (`/api/teaching-scripts/generate`), nghe từng câu & nghe liên tiếp toàn bộ script, **Xuất PDF** (định dạng in chuẩn Unicode tiếng Việt) và **Xuất DOCX thật** (tệp Word `.docx` chuẩn OOXML qua `/api/teaching-scripts/export` dùng `JSZip`).
+- [x] **Slide Mode (`SlidePresentationPanel`):** Tự động tách hoặc ánh xạ kịch bản theo từng slide PowerPoint (Slide 1 → Slide 5) với giao diện trình chiếu & đọc lời giảng từng slide.
+- [x] **AI Teaching Coach (`TeachingCoachPanel` & `/api/teaching-scripts/coach`):** Cho phép giáo viên thực hành đọc kịch bản hoặc giảng tự do bằng micro/văn bản và nhận phản hồi đủ 6 tiêu chí (*Nội dung*, *Ngôn ngữ*, *Phát âm* kèm lưu ý trung thực STT, *Tốc độ WPM*, *Mức độ dễ hiểu*, *Đề xuất cải thiện*).
+- [x] **Lưu trữ tái sử dụng:** Lưu danh sách kịch bản qua `DemoStoreProvider` (`localStorage`), `/api/teaching-scripts` và migration `supabase/migrations/202612040008_create_teaching_scripts.sql` có RLS.

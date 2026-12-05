@@ -388,6 +388,99 @@ export interface SpeakingSessionRecord {
   messages: SpeakingMessageItem[];
 }
 
+// === Stage 10: AI English Teaching Script Generator ===
+
+export type TeachingScriptLevel =
+  | "LEVEL_1"
+  | "LEVEL_2"
+  | "LEVEL_3"
+  | "LEVEL_4";
+
+export type TeachingScriptSectionId =
+  | "opening"
+  | "warm_up"
+  | "review"
+  | "introduction"
+  | "explanation"
+  | "instructions"
+  | "questions"
+  | "classroom_interaction"
+  | "transition"
+  | "assessment"
+  | "summary"
+  | "homework";
+
+export interface TeachingScriptLine {
+  id: string;
+  section: TeachingScriptSectionId;
+  slideNumber?: number;
+  slideTitle?: string;
+  english: string;
+  vietnamese: string;
+  ipa: string;
+  teachingContext: string;
+  alternativeExpressions: string[];
+  vocabulary: VocabularyNote[];
+  level: TeachingScriptLevel;
+}
+
+export interface TeachingSlideBlock {
+  slideNumber: number;
+  slideTitle: string;
+  sourceSlideSummary: string;
+  sections: TeachingScriptSectionId[];
+}
+
+export interface TeachingScriptRecord {
+  id: string;
+  title: string;
+  subjectId: string;
+  subjectName: string;
+  lessonId: string;
+  lessonTitle: string;
+  documentId?: string;
+  documentTitle?: string;
+  documentFileType?: DocumentFileType;
+  teacherEnglishLevel: SpeakingDifficulty;
+  scriptLevel: TeachingScriptLevel;
+  hasSlideMode: boolean;
+  slides: TeachingSlideBlock[];
+  lines: TeachingScriptLine[];
+  runtimeMode: "ai" | "demo";
+  provider: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TeachingCoachMetric {
+  score: number;
+  summary: string;
+  note: string;
+}
+
+export interface TeachingCoachFeedback {
+  content: TeachingCoachMetric;
+  language: TeachingCoachMetric;
+  pronunciation: {
+    score: number | null;
+    summary: string;
+    note: string;
+    disclaimer: string;
+    keyStressWords: string[];
+  };
+  pacing: {
+    score: number | null;
+    wordsPerMinute: number | null;
+    summary: string;
+    note: string;
+  };
+  clarity: TeachingCoachMetric;
+  improvements: string[];
+  polishedSuggestion: string;
+  encouragementVi: string;
+}
+
 export interface TeachingPhrase {
   id: string;
   phase: "warm-up" | "instruction" | "explanation" | "qa" | "wrap-up";
