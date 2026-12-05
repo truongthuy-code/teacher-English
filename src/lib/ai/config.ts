@@ -34,7 +34,7 @@ export function getAiRuntimeConfig(): AiRuntimeConfig {
       : (process.env.AI_API_KEY ?? process.env.OPENAI_API_KEY ?? "").trim();
 
   const defaultModel =
-    provider === "gemini" ? "gemini-4-hydrogen" : "gpt-4o-mini";
+    provider === "gemini" ? "gemini-3.5-flash-lite" : "gpt-4o-mini";
   const model = (process.env.AI_MODEL ?? defaultModel).trim() || defaultModel;
   const baseUrl = (
     process.env.AI_BASE_URL ?? "https://api.openai.com/v1"

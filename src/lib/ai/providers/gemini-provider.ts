@@ -4,25 +4,33 @@ import type {
   StructuredGenerationParams,
 } from "@/lib/ai/providers/types";
 
-const AI_PROVIDER_TIMEOUT_MS = 45_000;
-const SDK_HTTP_TIMEOUT_MS = 42_000;
+const AI_PROVIDER_TIMEOUT_MS = 50_000;
+const SDK_HTTP_TIMEOUT_MS = 48_000;
 
-type SupportedThinkingLevel = "low" | "medium" | "high";
+type SupportedThinkingLevel = "minimal" | "low" | "medium" | "high";
 
 function resolveThinkingLevel(
   model: string,
   requested?: SupportedThinkingLevel
 ): SupportedThinkingLevel | undefined {
-  // Gemini 4 & Gemini 3.x models support `thinking_level`; Gemini 4 Hydrogen defaults
-  // to `high` (deep reasoning) which causes >45s latency on interactive chat/JSON tasks.
-  // Defaulting to `low` keeps quality high while cutting response time to ~2-5 seconds.
   if (!/^gemini-(3|4)/i.test(model)) {
     return undefined;
   }
 
   const envOverride = (process.env.AI_THINKING_LEVEL ?? "").trim().toLowerCase();
-  if (envOverride === "low" || envOverride === "medium" || envOverride === "high") {
+  if (
+    envOverride === "minimal" ||
+    envOverride === "low" ||
+    envOverride === "medium" ||
+    envOverride === "high"
+  ) {
     return envOverride;
+  }
+
+  // `minimal` (near-off thinking, lowest latency) is supported on 3.5-flash-lite, 3.1-flash-lite,
+  // 3.6-flash, and 3-flash-preview, but NOT on Gemini 4 models or 3.8-flash (which use `low`).
+  if (/^gemini-(3\.5-flash-lite|3\.1-flash-lite|3\.6-flash|3-flash-preview)/i.test(model)) {
+    return requested ?? "minimal";
   }
 
   return requested ?? "low";
@@ -54,7 +62,7 @@ function formatGeminiError(err: unknown, model: string): Error {
   }
   if (/timeout|timed out|aborted|quá thời gian chờ/i.test(raw)) {
     return new Error(
-      `Yêu cầu Gemini API (model "${model}") quá thời gian chờ (45 giây). Vui lòng thử lại hoặc đặt AI_MODEL=gemini-3.5-flash-lite để phản hồi nhanh hơn.`
+      `Yêu cầu Gemini API (model "${model}") quá thời gian chờ (50 giây). Vui lòng thử giảm số câu mỗi lần tạo (chọn preset "Gọn nhanh" hoặc "Chỉ CORE") hoặc đặt AI_MODEL=gemini-3.5-flash-lite trên Vercel.`
     );
   }
 
@@ -79,7 +87,7 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
       timerId = setTimeout(() => {
         reject(
           new Error(
-            `Yêu cầu Gemini API (model "${this.model}") quá thời gian chờ (45 giây). Vui lòng thử lại hoặc đặt AI_MODEL=gemini-3.5-flash-lite để phản hồi nhanh hơn.`
+            `Yêu cầu Gemini API (model "${this.model}") quá thời gian chờ (50 giây). Vui lòng thử giảm số câu mỗi lần tạo (chọn preset "Gọn nhanh" hoặc "Chỉ CORE") hoặc đặt AI_MODEL=gemini-3.5-flash-lite trên Vercel.`
           )
         );
       }, AI_PROVIDER_TIMEOUT_MS);

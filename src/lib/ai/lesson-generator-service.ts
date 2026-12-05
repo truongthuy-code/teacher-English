@@ -163,47 +163,66 @@ export class AiLessonGeneratorService {
       documentAnalysisSchema
     );
 
-    // Step 2 -> Generate ONLY user-selected levels with user-configured counts
-    const allItems: AiLearningItem[] = [];
-    const existingSentences: string[] = [];
+    // Step 2 -> Generate user-selected levels in PARALLEL chunks (max 10 items per AI call)
+    // to prevent 45-60s timeouts when generating 20-55 richly annotated sentences.
+    const MAX_ITEMS_PER_CALL = 10;
+    const keyTermsFormatted = analysis.key_terms.map(
+      (t) => `${t.term} (${t.vietnamese})`
+    );
+    const resolvedTitle = analysis.lesson_title || req.lessonTitle;
 
+    const batchJobs: Array<{ level: LearningLevel; count: number; chunkIndex: number }> = [];
     for (const level of safeLevels) {
-      const count = Math.max(
+      const totalForLevel = Math.max(
         1,
         Math.min(25, Number(req.levelCounts[level] ?? 5))
       );
-      const levelPrompt = buildPromptForLevel(level, {
-        subjectName: req.subjectName,
-        lessonTitle: analysis.lesson_title || req.lessonTitle,
-        sourceReference: req.sourceReference,
-        englishLevel: req.englishLevel,
-        learningGoal: req.learningGoal,
-        count,
-        coreConcepts: analysis.core_concepts,
-        keyTerms: analysis.key_terms.map((t) => `${t.term} (${t.vietnamese})`),
-        classroomSituations: analysis.classroom_situations,
-        existingSentences,
-      });
-
-      const batch = await callWithValidatedRetry(
-        provider,
-        levelPrompt.system,
-        levelPrompt.user,
-        LEARNING_ITEMS_JSON_SCHEMA,
-        generatedItemsBatchSchema
-      );
-
-      for (const item of batch.items) {
-        const normalized: AiLearningItem = {
-          ...item,
-          level,
-          source_lesson: analysis.lesson_title || req.lessonTitle,
-          source_reference: req.sourceReference,
-        };
-        allItems.push(normalized);
-        existingSentences.push(normalized.english_sentence);
+      let remaining = totalForLevel;
+      let chunkIndex = 0;
+      while (remaining > 0) {
+        const chunkCount = Math.min(MAX_ITEMS_PER_CALL, remaining);
+        batchJobs.push({ level, count: chunkCount, chunkIndex });
+        remaining -= chunkCount;
+        chunkIndex += 1;
       }
     }
+
+    const batchResults = await Promise.all(
+      batchJobs.map(async (job) => {
+        const levelPrompt = buildPromptForLevel(job.level, {
+          subjectName: req.subjectName,
+          lessonTitle: resolvedTitle,
+          sourceReference: req.sourceReference,
+          englishLevel: req.englishLevel,
+          learningGoal: req.learningGoal,
+          count: job.count,
+          coreConcepts: analysis.core_concepts,
+          keyTerms: keyTermsFormatted,
+          classroomSituations: analysis.classroom_situations,
+          existingSentences:
+            job.chunkIndex > 0
+              ? [`[Batch ${job.chunkIndex + 1} for ${job.level}: create distinct, non-overlapping sentences focusing on different sub-concepts and classroom interactions]`]
+              : [],
+        });
+
+        const batch = await callWithValidatedRetry(
+          provider,
+          levelPrompt.system,
+          levelPrompt.user,
+          LEARNING_ITEMS_JSON_SCHEMA,
+          generatedItemsBatchSchema
+        );
+
+        return batch.items.map<AiLearningItem>((item) => ({
+          ...item,
+          level: job.level,
+          source_lesson: resolvedTitle,
+          source_reference: req.sourceReference,
+        }));
+      })
+    );
+
+    const allItems: AiLearningItem[] = batchResults.flat();
 
     // Step 3 -> Quality Control & Deduplication
     const qc = runQualityControl(
