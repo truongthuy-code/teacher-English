@@ -481,6 +481,156 @@ export interface TeachingCoachFeedback {
   encouragementVi: string;
 }
 
+// === Stage 11: Learning Analytics & Personalized Learning ===
+
+export type DailyPlanDuration = 5 | 10 | 15 | 20;
+
+export interface DailyPlanStep {
+  id: string;
+  title: string;
+  minutes: number;
+  description: string;
+  href: string;
+  ctaLabel: string;
+  category: "review" | "new-sentences" | "listening-speaking" | "conversation";
+}
+
+export interface AdaptiveRuleSignal {
+  id:
+    | "reduce-difficulty"
+    | "increase-difficulty"
+    | "split-lesson"
+    | "suggest-speaking"
+    | "prioritize-upcoming";
+  triggered: boolean;
+  title: string;
+  reason: string;
+  actionLabel: string;
+  targetHref: string;
+  tone: "blue" | "emerald" | "amber";
+}
+
+export interface PersonalizedRecommendationItem {
+  id: string;
+  category:
+    | "review-sentences"
+    | "next-lesson"
+    | "recommended-level"
+    | "speaking-sentence"
+    | "upcoming-priority"
+    | "recommended-time";
+  label: string;
+  title: string;
+  detail: string;
+  targetHref: string;
+  ctaLabel: string;
+}
+
+export interface InAppNotificationItem {
+  id: string;
+  type: "study-time" | "due-review" | "new-lesson" | "weekly-goal";
+  title: string;
+  message: string;
+  targetHref: string;
+  actionLabel: string;
+  priority: "normal" | "highlight";
+}
+
+export interface RealLearningAnalytics {
+  // 9 Core KPIs derived strictly from real user records
+  totalStudySeconds: number;
+  weeklyStudyMinutes: number;
+  weeklyGoalMinutes: number;
+  streakDays: number;
+  learnedSentences: number;
+  totalSentences: number;
+  learnedVocabulary: number;
+  totalVocabulary: number;
+  completedLessons: number;
+  totalLessons: number;
+  retentionRatePercent: number;
+  averageQuizScore: number | null;
+  quizAttemptsCount: number;
+  communicationScore: number | null;
+  speakingTurnsCount: number;
+  teachingScriptsCount: number;
+  teachingPracticeSessionsCount: number;
+  teachingReadinessPercent: number;
+
+  // 6 Chart Datasets
+  weeklyStudySeries: { dayLabel: string; dateKey: string; minutes: number }[];
+  dailySentencesSeries: { dayLabel: string; dateKey: string; count: number }[];
+  retentionDistribution: {
+    mastered: number;
+    review: number;
+    learning: number;
+    fresh: number;
+  };
+  subjectProgressSeries: {
+    subjectId: string;
+    subjectName: string;
+    slug: string;
+    learned: number;
+    total: number;
+    percent: number;
+    lessonsCount: number;
+  }[];
+  levelProgressSeries: {
+    level: LearningLevel;
+    learned: number;
+    total: number;
+    percent: number;
+  }[];
+  quizResultsSeries: {
+    attemptId: string;
+    label: string;
+    scorePercent: number;
+    correctCount: number;
+    totalQuestions: number;
+    completedAt: string;
+  }[];
+
+  // AI Learning Profile (6 Insights)
+  learningProfile: {
+    frequentlyForgottenSentences: {
+      sentenceId: string;
+      lessonId: string;
+      english: string;
+      vietnamese: string;
+      lapses: number;
+    }[];
+    difficultVocabulary: {
+      vocabKey: string;
+      word: string;
+      meaning: string;
+      wrongCount: number;
+    }[];
+    commonGrammarIssues: string[];
+    trickyPronunciationSentences: {
+      sentenceId: string;
+      lessonId: string;
+      english: string;
+      reason: string;
+    }[];
+    unmasteredTopics: {
+      lessonId: string;
+      title: string;
+      subjectName: string;
+      percent: number;
+    }[];
+    confidenceScore: number;
+    confidenceLabel: string;
+    confidenceMessageVi: string;
+  };
+
+  // Adaptive Learning & Personalized Recommendations
+  recommendedLevel: LearningLevel;
+  recommendedDailyMinutes: DailyPlanDuration;
+  adaptiveSignals: AdaptiveRuleSignal[];
+  recommendations: PersonalizedRecommendationItem[];
+  notifications: InAppNotificationItem[];
+}
+
 export interface TeachingPhrase {
   id: string;
   phase: "warm-up" | "instruction" | "explanation" | "qa" | "wrap-up";

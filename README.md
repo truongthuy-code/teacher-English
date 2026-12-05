@@ -243,3 +243,12 @@ Khi chưa có API key, AI Lesson Generator tự động vận hành ở **Chế 
 - [x] **Slide Mode (`SlidePresentationPanel`):** Tự động tách hoặc ánh xạ kịch bản theo từng slide PowerPoint (Slide 1 → Slide 5) với giao diện trình chiếu & đọc lời giảng từng slide.
 - [x] **AI Teaching Coach (`TeachingCoachPanel` & `/api/teaching-scripts/coach`):** Cho phép giáo viên thực hành đọc kịch bản hoặc giảng tự do bằng micro/văn bản và nhận phản hồi đủ 6 tiêu chí (*Nội dung*, *Ngôn ngữ*, *Phát âm* kèm lưu ý trung thực STT, *Tốc độ WPM*, *Mức độ dễ hiểu*, *Đề xuất cải thiện*).
 - [x] **Lưu trữ tái sử dụng:** Lưu danh sách kịch bản qua `DemoStoreProvider` (`localStorage`), `/api/teaching-scripts` và migration `supabase/migrations/202612040008_create_teaching_scripts.sql` có RLS.
+
+### Giai đoạn 11 — Learning Analytics & Personalized Learning (Hoàn thành)
+
+- [x] **Progress Dashboard 9 chỉ số thực tế (`/progress`):** Tính 100% từ dữ liệu hoạt động thật (không dùng số liệu demo cố định): *Thời gian học*, *Số ngày học liên tục*, *Số câu đã học*, *Số từ vựng đã học*, *Số bài đã hoàn thành*, *Tỷ lệ ghi nhớ*, *Điểm kiểm tra*, *Khả năng giao tiếp*, *Tiến độ luyện giảng*.
+- [x] **6 Biểu đồ tương tác (`AnalyticsCharts`):** *Thời gian học theo tuần*, *Số câu học theo ngày*, *Biểu đồ tròn Tỷ lệ ghi nhớ SM-2*, *Tiến độ 4 cấp độ*, *Tiến độ từng môn học*, *Biểu đồ kết quả Quiz thật*.
+- [x] **AI Learning Profile & Personalized Recommendations (`LearningProfileCard`):** Phân tích *Câu thường quên*, *Từ vựng cần củng cố*, *Ngữ pháp thường mắc lỗi*, *Câu phát âm nên luyện chậm*, *Chủ đề chưa thành thạo*, *Mức độ tự tin* (tích cực, không gây áp lực) cùng 6 nhóm gợi ý cá nhân hóa.
+- [x] **Adaptive Learning Engine (`src/services/analytics/learning-analytics.ts`):** Tự động kích hoạt 5 quy tắc thích nghi (*Sai nhiều → giảm độ khó*, *Nhớ tốt → tăng độ khó*, *Học lâu chưa tiến bộ → chia nhỏ bài*, *Ít luyện phát âm → đề xuất luyện nói*, *Sắp dạy bài mới → ưu tiên bài đó*).
+- [x] **Daily Learning Plan (5 / 10 / 15 / 20 phút):** Kế hoạch học hằng ngày chi tiết theo quỹ thời gian (ví dụ 15 phút: *3p ôn tập + 5p học câu mới + 4p nghe nói + 3p hội thoại*), cho phép tick hoàn thành từng bước lưu theo ngày.
+- [x] **In-App Notifications (`NotificationBell` trên Header & `/progress`) + API `/api/analytics`:** Thông báo *Đến giờ học*, *Câu cần ôn*, *Bài học mới*, *Mục tiêu tuần* ngay trong ứng dụng (không gửi email/push ngoài khi chưa cấu hình).

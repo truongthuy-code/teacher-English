@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, ShieldCheck, Sparkles, Upload } from "lucide-react";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -77,6 +78,8 @@ export function Header({ teacher, onOpenMobileMenu }: HeaderProps) {
             </>
           )}
         </Badge>
+
+        <NotificationBell />
 
         <Button asChild size="sm" className="gap-1.5">
           <Link href="/documents">
