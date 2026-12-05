@@ -2,6 +2,7 @@ export interface StructuredGenerationParams {
   systemPrompt: string;
   userPrompt: string;
   jsonSchema: Record<string, unknown>;
+  thinkingLevel?: "low" | "medium" | "high";
 }
 
 export interface AiProviderAdapter {
