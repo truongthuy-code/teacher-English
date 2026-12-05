@@ -147,10 +147,13 @@ export function verifyFileMagicBytes(
 }
 
 export function sanitizeStorageFileName(fileName: string): string {
-  return fileName
+  const cleaned = fileName
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\.{2,}/g, "_")
     .replace(/[^a-zA-Z0-9._-]+/g, "_")
     .replace(/_+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "")
     .slice(0, 120);
+  return cleaned || "document";
 }

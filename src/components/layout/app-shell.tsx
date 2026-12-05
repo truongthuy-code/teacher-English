@@ -42,7 +42,7 @@ export function AppShell({ children }: AppShellProps) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50/70">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50/70">
       <Sidebar
         teacher={teacher}
         collapsed={sidebarCollapsed}

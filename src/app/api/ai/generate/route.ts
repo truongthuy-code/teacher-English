@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { aiLessonGeneratorService } from "@/lib/ai/lesson-generator-service";
 import { AI_GENERATOR_GOALS } from "@/lib/ai/schemas";
+import { checkSpeakingRateLimit } from "@/lib/ai/speaking/rate-limit";
 import {
   DEMO_SESSION_COOKIE,
   isSupabaseConfigured,
@@ -16,8 +17,8 @@ const generateBodySchema = z.discriminatedUnion("action", [
     action: z.literal("generate"),
     subjectName: z.string().min(1),
     lessonTitle: z.string().min(1),
-    sourceReference: z.string().default("Giáo án tải lên"),
-    sourceText: z.string().default(""),
+    sourceReference: z.string().max(240).default("Giáo án tải lên"),
+    sourceText: z.string().max(24000).default(""),
     englishLevel: z.string().default("beginner"),
     learningGoal: z.enum(AI_GENERATOR_GOALS).default("Dạy học"),
     selectedLevels: z.array(levelEnum).min(1),
@@ -35,8 +36,8 @@ const generateBodySchema = z.discriminatedUnion("action", [
     action: z.enum(["regenerate-item", "generate-more"]),
     subjectName: z.string().min(1),
     lessonTitle: z.string().min(1),
-    sourceReference: z.string().default("Giáo án tải lên"),
-    sourceText: z.string().default(""),
+    sourceReference: z.string().max(240).default("Giáo án tải lên"),
+    sourceText: z.string().max(24000).default(""),
     englishLevel: z.string().default("beginner"),
     learningGoal: z.enum(AI_GENERATOR_GOALS).default("Dạy học"),
     level: levelEnum,
@@ -45,24 +46,39 @@ const generateBodySchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-async function checkAuthorized(): Promise<boolean> {
+async function resolveAuthorizedKey(): Promise<string | null> {
   if (isSupabaseConfigured()) {
     const supabase = await createSupabaseServerClient();
-    if (!supabase) return false;
+    if (!supabase) return null;
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    return Boolean(user);
+    return user ? `ai-gen:${user.id}` : null;
   }
   const store = await cookies();
   const val = store.get(DEMO_SESSION_COOKIE)?.value;
-  return val === "authenticated" || val === "onboarding";
+  return val === "authenticated" || val === "onboarding"
+    ? `ai-gen-demo:${val}`
+    : null;
 }
 
 export async function POST(request: Request) {
-  const authorized = await checkAuthorized();
-  if (!authorized) {
+  const authKey = await resolveAuthorizedKey();
+  if (!authKey) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limit = checkSpeakingRateLimit(authKey, 15, 10 * 60 * 1000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: `Bạn đã đạt giới hạn tạo bài AI (${limit.limit} lượt / 10 phút). Thử lại sau ${limit.retryAfterSeconds} giây.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSeconds) },
+      }
+    );
   }
 
   let body: unknown;
