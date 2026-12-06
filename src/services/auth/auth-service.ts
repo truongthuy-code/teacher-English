@@ -70,16 +70,42 @@ export async function signInWithEmail(
     };
   }
 
-  const { data: profile } = await supabase
+  let onboardingCompleted = false;
+  let role = "teacher";
+  let accountStatus = "active";
+
+  const { data: fullProfile, error: fullProfileError } = await supabase
     .from("profiles")
-    .select("onboarding_completed")
+    .select("onboarding_completed, role, account_status")
     .eq("id", data.user.id)
     .maybeSingle();
+
+  if (fullProfileError) {
+    const { data: basicProfile } = await supabase
+      .from("profiles")
+      .select("onboarding_completed")
+      .eq("id", data.user.id)
+      .maybeSingle();
+    onboardingCompleted = Boolean(basicProfile?.onboarding_completed);
+  } else {
+    onboardingCompleted = Boolean(fullProfile?.onboarding_completed);
+    role = (fullProfile?.role ?? "teacher") as string;
+    accountStatus = (fullProfile?.account_status ?? "active") as string;
+  }
+
+  const redirectTo =
+    accountStatus !== "active"
+      ? "/account-suspended"
+      : role === "super_admin"
+        ? "/admin"
+        : onboardingCompleted
+          ? "/dashboard"
+          : "/onboarding";
 
   return {
     ok: true,
     mode: "supabase",
-    redirectTo: profile?.onboarding_completed ? "/dashboard" : "/onboarding",
+    redirectTo,
   };
 }
 

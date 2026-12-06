@@ -55,8 +55,18 @@ export function LoginForm({
       return;
     }
 
-    router.push(result.redirectTo === "/onboarding" ? "/onboarding" : safeNext);
-    router.refresh();
+    const hasExplicitNext = Boolean(
+      nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
+    );
+    const destination =
+      result.redirectTo === "/account-suspended" ||
+      result.redirectTo === "/onboarding"
+        ? result.redirectTo
+        : hasExplicitNext
+          ? safeNext
+          : result.redirectTo || safeNext;
+
+    window.location.assign(destination);
   };
 
   const handleEnterDemo = async (mode: "authenticated" | "onboarding") => {

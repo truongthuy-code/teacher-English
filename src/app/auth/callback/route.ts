@@ -23,15 +23,37 @@ export async function GET(request: Request) {
       } = await supabase.auth.getUser();
 
       if (user) {
-        const { data: profile } = await supabase
+        let onboardingCompleted = false;
+        let role = "teacher";
+        let accountStatus = "active";
+
+        const { data: fullProfile, error: fullProfileError } = await supabase
           .from("profiles")
-          .select("onboarding_completed")
+          .select("onboarding_completed, role, account_status")
           .eq("id", user.id)
           .maybeSingle();
 
-        const destination = profile?.onboarding_completed
-          ? "/dashboard"
-          : "/onboarding";
+        if (fullProfileError) {
+          const { data: basicProfile } = await supabase
+            .from("profiles")
+            .select("onboarding_completed")
+            .eq("id", user.id)
+            .maybeSingle();
+          onboardingCompleted = Boolean(basicProfile?.onboarding_completed);
+        } else {
+          onboardingCompleted = Boolean(fullProfile?.onboarding_completed);
+          role = (fullProfile?.role ?? "teacher") as string;
+          accountStatus = (fullProfile?.account_status ?? "active") as string;
+        }
+
+        const destination =
+          accountStatus !== "active"
+            ? "/account-suspended"
+            : role === "super_admin"
+              ? "/admin"
+              : onboardingCompleted
+                ? "/dashboard"
+                : "/onboarding";
         return NextResponse.redirect(`${origin}${destination}`);
       }
     }
