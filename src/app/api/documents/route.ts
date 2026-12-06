@@ -87,73 +87,161 @@ export async function POST(request: Request) {
     }
   }
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return NextResponse.json(
-      { error: "Dữ liệu tải lên không hợp lệ (multipart/form-data)." },
-      { status: 400 }
-    );
-  }
+  const contentType = request.headers.get("content-type") ?? "";
+  let fileName = "";
+  let fileSize = 0;
+  let mimeType = "application/octet-stream";
+  let subjectId = "sub-informatics";
+  let subjectName = "Tin học";
+  let courseId = "";
+  let courseTitle = "";
+  let topicId = "";
+  let topicTitle = "";
+  let lessonId = "";
+  let lessonTitle = "";
+  let gradeLevel = "THPT";
+  let autoClassify = false;
+  let buffer: Buffer;
+  let storagePath = "";
+  let alreadyInStorage = false;
 
-  const file = formData.get("file");
-  if (!(file instanceof File)) {
-    return NextResponse.json(
-      { error: "Vui lòng chọn một tệp tài liệu để tải lên." },
-      { status: 400 }
-    );
+  if (contentType.includes("application/json")) {
+    if (!supabaseEnabled || !supabase) {
+      return NextResponse.json(
+        { error: "Chế độ tải trực tiếp qua Storage chỉ khả dụng khi đã cấu hình Supabase." },
+        { status: 400 }
+      );
+    }
+
+    let jsonBody: Record<string, unknown>;
+    try {
+      jsonBody = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return NextResponse.json(
+        { error: "Payload JSON không hợp lệ." },
+        { status: 400 }
+      );
+    }
+
+    const requestedPath = String(jsonBody.storagePath ?? "").trim();
+    if (
+      !requestedPath ||
+      requestedPath.includes("..") ||
+      !requestedPath.startsWith(`${userId}/`)
+    ) {
+      return NextResponse.json(
+        { error: "Đường dẫn lưu trữ tài liệu không hợp lệ hoặc không thuộc quyền sở hữu của bạn." },
+        { status: 403 }
+      );
+    }
+
+    fileName = String(jsonBody.fileName ?? "").trim();
+    mimeType = String(jsonBody.mimeType ?? "application/octet-stream").trim();
+    subjectId = String(jsonBody.subjectId ?? "sub-informatics");
+    subjectName = String(jsonBody.subjectName ?? "Tin học");
+    courseId = String(jsonBody.courseId ?? "");
+    courseTitle = String(jsonBody.courseTitle ?? "");
+    topicId = String(jsonBody.topicId ?? "");
+    topicTitle = String(jsonBody.topicTitle ?? "");
+    lessonId = String(jsonBody.lessonId ?? "");
+    lessonTitle = String(jsonBody.lessonTitle ?? "");
+    gradeLevel = String(jsonBody.gradeLevel ?? "THPT");
+    autoClassify = Boolean(jsonBody.autoClassify);
+
+    const { data: downloadedBlob, error: downloadError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .download(requestedPath);
+
+    if (downloadError || !downloadedBlob) {
+      return NextResponse.json(
+        {
+          error: `Không thể đọc tệp từ Supabase Storage: ${downloadError?.message ?? "Tệp không tồn tại"}`,
+          processingStatus: "failed",
+        },
+        { status: 404 }
+      );
+    }
+
+    buffer = Buffer.from(await downloadedBlob.arrayBuffer());
+    fileSize = buffer.length;
+    storagePath = requestedPath;
+    alreadyInStorage = true;
+  } else {
+    let formData: FormData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Dữ liệu tải lên không hợp lệ (multipart/form-data)." },
+        { status: 400 }
+      );
+    }
+
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        { error: "Vui lòng chọn một tệp tài liệu để tải lên." },
+        { status: 400 }
+      );
+    }
+
+    fileName = file.name;
+    fileSize = file.size;
+    mimeType = file.type || "application/octet-stream";
+    subjectId = String(formData.get("subjectId") ?? "sub-informatics");
+    subjectName = String(formData.get("subjectName") ?? "Tin học");
+    courseId = String(formData.get("courseId") ?? "");
+    courseTitle = String(formData.get("courseTitle") ?? "");
+    topicId = String(formData.get("topicId") ?? "");
+    topicTitle = String(formData.get("topicTitle") ?? "");
+    lessonId = String(formData.get("lessonId") ?? "");
+    lessonTitle = String(formData.get("lessonTitle") ?? "");
+    gradeLevel = String(formData.get("gradeLevel") ?? "THPT");
+    autoClassify = String(formData.get("autoClassify") ?? "false") === "true";
+
+    const arrayBuffer = await file.arrayBuffer();
+    buffer = Buffer.from(arrayBuffer);
   }
 
   const preCheck = validateDocumentFile({
-    name: file.name,
-    size: file.size,
-    type: file.type,
+    name: fileName,
+    size: fileSize,
+    type: mimeType,
   });
   if (!preCheck.valid || !preCheck.fileType) {
+    if (alreadyInStorage && supabase && storagePath) {
+      await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    }
     return NextResponse.json(
       { error: preCheck.error ?? "Tệp không hợp lệ." },
       { status: 400 }
     );
   }
 
-  const subjectId = String(formData.get("subjectId") ?? "sub-informatics");
-  const subjectName = String(formData.get("subjectName") ?? "Tin học");
-  const courseId = String(formData.get("courseId") ?? "");
-  const courseTitle = String(formData.get("courseTitle") ?? "");
-  const topicId = String(formData.get("topicId") ?? "");
-  const topicTitle = String(formData.get("topicTitle") ?? "");
-  const lessonId = String(formData.get("lessonId") ?? "");
-  const lessonTitle = String(formData.get("lessonTitle") ?? "");
-  const gradeLevel = String(formData.get("gradeLevel") ?? "THPT");
-  const autoClassify = String(formData.get("autoClassify") ?? "false") === "true";
-
-  const arrayBuffer = await file.arrayBuffer();
-  const buffer = Buffer.from(arrayBuffer);
-
-  let storagePath = "";
   let supabaseRowId: string | null = null;
 
-  // Step 1: Upload to private Supabase Storage + insert initial `uploaded` row when Supabase is configured
+  // Step 1: Upload to private Supabase Storage (if not already uploaded directly) + insert initial `processing` row
   if (supabaseEnabled && supabase) {
-    const safeName = sanitizeStorageFileName(file.name);
-    storagePath = `${userId}/${Date.now()}_${safeName}`;
+    if (!alreadyInStorage) {
+      const safeName = sanitizeStorageFileName(fileName);
+      storagePath = `${userId}/${Date.now()}_${safeName}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from(STORAGE_BUCKET)
-      .upload(storagePath, buffer, {
-        contentType: file.type || "application/octet-stream",
-        upsert: false,
-      });
+      const { error: uploadError } = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(storagePath, buffer, {
+          contentType: mimeType || "application/octet-stream",
+          upsert: false,
+        });
 
-    if (uploadError) {
-      return NextResponse.json(
-        {
-          error: `Lỗi tải tệp lên Supabase Storage: ${uploadError.message}`,
-          processingStatus: "failed",
-        },
-        { status: 500 }
-      );
+      if (uploadError) {
+        return NextResponse.json(
+          {
+            error: `Lỗi tải tệp lên Supabase Storage: ${uploadError.message}`,
+            processingStatus: "failed",
+          },
+          { status: 500 }
+        );
+      }
     }
 
     const { data: inserted, error: insertError } = await supabase
@@ -164,10 +252,10 @@ export async function POST(request: Request) {
         course_id: null,
         topic_id: null,
         lesson_id: null,
-        title: file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
-        file_name: file.name,
+        title: fileName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
+        file_name: fileName,
         file_type: preCheck.fileType,
-        file_size: file.size,
+        file_size: fileSize,
         storage_path: storagePath,
         processing_status: "processing",
       })
@@ -183,8 +271,8 @@ export async function POST(request: Request) {
   try {
     const extracted = await documentProcessingService.processDocument({
       buffer,
-      fileName: file.name,
-      mimeType: file.type,
+      fileName,
+      mimeType,
     });
 
     const finalSubjectId =
@@ -217,11 +305,11 @@ export async function POST(request: Request) {
 
     const documentItem: DocumentItem = {
       id: supabaseRowId ?? `doc-${Date.now()}`,
-      title: file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
-      fileName: file.name,
+      title: fileName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
+      fileName,
       fileType: extracted.fileType,
-      fileSizeBytes: file.size,
-      fileSizeLabel: formatFileSize(file.size),
+      fileSizeBytes: fileSize,
+      fileSizeLabel: formatFileSize(fileSize),
       subjectId: finalSubjectId,
       subjectName: finalSubjectName,
       courseId: courseId || undefined,
