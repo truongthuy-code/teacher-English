@@ -48,6 +48,7 @@ export const speakingRespondRequestSchema = z.object({
     .transform((s) => (s ? s.slice(0, 6_000) : undefined)),
   sessionDurationMinutes: z.number().int().min(1).max(30).optional(),
   remainingSeconds: z.number().int().min(0).max(1800).optional(),
+  spokenLanguage: z.enum(["en", "vi", "auto"]).default("auto"),
   userMessage: z.string().min(1).max(1500),
   inputMethod: z.enum(["voice", "text"]).default("text"),
   durationSeconds: z.number().min(0).max(600).default(0),
@@ -70,6 +71,8 @@ export const speakingAiModelOutputSchema = z.object({
   speakerLabel: z.string().min(1).default("AI Coach"),
   vietnameseHelper: z.string().min(1),
   suggestedSpeed: z.number().min(0.6).max(1.2).default(0.85),
+  isVietnameseHelpTurn: z.boolean().optional().default(false),
+  repeatTargetEnglish: z.string().optional().default(""),
   feedback: z.object({
     grammar: feedbackSectionSchema,
     vocabulary: feedbackSectionSchema,
@@ -96,6 +99,8 @@ export const SPEAKING_JSON_SCHEMA: Record<string, unknown> = {
     "speakerLabel",
     "vietnameseHelper",
     "suggestedSpeed",
+    "isVietnameseHelpTurn",
+    "repeatTargetEnglish",
     "feedback",
   ],
   properties: {
@@ -103,6 +108,8 @@ export const SPEAKING_JSON_SCHEMA: Record<string, unknown> = {
     speakerLabel: { type: "string" },
     vietnameseHelper: { type: "string" },
     suggestedSpeed: { type: "number" },
+    isVietnameseHelpTurn: { type: "boolean" },
+    repeatTargetEnglish: { type: "string" },
     feedback: {
       type: "object",
       additionalProperties: false,

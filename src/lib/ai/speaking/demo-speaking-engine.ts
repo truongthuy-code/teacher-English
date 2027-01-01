@@ -1,4 +1,5 @@
 import { evaluateEnglishAttempt } from "@/components/learning/room/learning-helpers";
+import { detectVietnameseSpeakingInput } from "@/lib/ai/speaking/prompts";
 import type { SpeakingRespondRequest } from "@/lib/ai/speaking/schemas";
 import type {
   PronunciationAssessment,
@@ -11,6 +12,8 @@ export interface SpeakingTurnResult {
   speakerLabel: string;
   vietnameseHelper: string;
   suggestedSpeed: number;
+  isVietnameseHelpTurn?: boolean;
+  repeatTargetEnglish?: string;
   feedback: SpeakingAiFeedback;
 }
 
@@ -144,6 +147,101 @@ export function runDemoSpeakingEngine(
   const lower = text.toLowerCase();
   const words = text.split(/\s+/).filter(Boolean);
   const beginner = isBeginnerLevel(req.difficulty);
+
+  // 0. Vietnamese-to-English Live Rescue Turn (when teacher speaks Vietnamese because they are unsure how to say it in English)
+  if (detectVietnameseSpeakingInput(text, req.spokenLanguage)) {
+    let simpleEn = "I would like to share an idea about this topic.";
+    let naturalEn =
+      "I'd like to share a quick thought about this topic in my class.";
+    let proEn =
+      "I would like to highlight a key practical perspective related to this topic.";
+
+    if (lower.includes("máy tính") || lower.includes("thực hành") || lower.includes("tin học")) {
+      simpleEn = "My students really enjoy practicing on computers in class.";
+      naturalEn =
+        "My students really love doing hands-on practice on computers during our Computer Science lessons.";
+      proEn =
+        "My students demonstrate strong engagement whenever they participate in hands-on computing exercises.";
+    } else if (lower.includes("học sinh") || lower.includes("lớp")) {
+      simpleEn = "My students are very active and curious in class.";
+      naturalEn =
+        "My students are quite active and enjoy working together in pairs during class.";
+      proEn =
+        "My students actively engage in collaborative tasks and demonstrate strong curiosity throughout the lesson.";
+    } else if (lower.includes("hệ điều hành") || lower.includes("windows") || lower.includes("mac")) {
+      simpleEn = "We use Windows computers in our school computer lab.";
+      naturalEn =
+        "In our school computer lab, we mainly use Windows computers for practical lessons.";
+      proEn =
+        "Our school's computer laboratory primarily runs on the Windows operating system to support hands-on instruction.";
+    } else if (lower.includes("cảm ơn") || lower.includes("chào")) {
+      simpleEn = "Hello! Thank you very much for talking with me today.";
+      naturalEn = "Hello! It is great to talk with you today — thank you for your time.";
+      proEn =
+        "Hello, thank you very much for taking the time to discuss this topic with me today.";
+    } else if (lower.includes("giới thiệu") || lower.includes("bài học") || lower.includes("giáo án")) {
+      simpleEn = "Today I want to introduce this lesson to my students clearly.";
+      naturalEn =
+        "Today I'd like to introduce the main ideas of this lesson clearly to my students.";
+      proEn =
+        "Today I aim to present the core objectives and practical applications of this lesson clearly.";
+    }
+
+    const target = beginner ? simpleEn : naturalEn;
+    return {
+      aiReply: `Try saying: "${target}"`,
+      speakerLabel: "AI Bilingual Coach (Gợi ý nói lại)",
+      vietnameseHelper: `Mình đã hiểu ý bạn ("${text}"). Bạn có thể nói câu này bằng tiếng Anh là: "${target}" — Hãy nghe mẫu và đọc lại câu tiếng Anh này ngay bây giờ nhé!`,
+      suggestedSpeed: beginner ? 0.75 : 0.88,
+      isVietnameseHelpTurn: true,
+      repeatTargetEnglish: target,
+      feedback: {
+        grammar: {
+          score: 85,
+          summary:
+            "AI đã chuyển ý tiếng Việt của bạn sang cấu trúc tiếng Anh tự nhiên để bạn tập nói lại.",
+          issues: [],
+          tips: [
+            `Hãy đọc to lại câu gợi ý: "${target}" để tạo phản xạ nói tự nhiên.`,
+          ],
+        },
+        vocabulary: {
+          score: 85,
+          summary:
+            "Từ vựng được chọn ngắn gọn, dễ phát âm và đúng ngữ cảnh giao tiếp.",
+          issues: [],
+          tips: ["Bạn có thể chọn 1 trong 3 mức câu (Simple / Natural / Professional) bên dưới."],
+        },
+        naturalness: {
+          score: 88,
+          summary: "Cách diễn đạt tự nhiên, thân thiện cho giáo viên khi giao tiếp thực tế.",
+          issues: [],
+          tips: [],
+        },
+        clarity: {
+          score: 90,
+          summary: "Ý tiếng Việt của bạn rất rõ ràng — giờ chỉ cần lặp lại bản tiếng Anh!",
+          issues: [],
+          tips: [],
+        },
+        subjectAccuracy: {
+          score: 90,
+          summary: "Nội dung bám sát bối cảnh cuộc hội thoại hiện tại.",
+          issues: [],
+          tips: [],
+        },
+        suggestedAnswers: {
+          simple: simpleEn,
+          natural: naturalEn,
+          professional: proEn,
+        },
+        pronunciation: buildHonestPronunciationAssessment(req),
+        encouragementVi:
+          "Rất thông minh khi dùng tiếng Việt để hỏi ngay khi bí từ! Giờ bạn chỉ cần đọc lại câu tiếng Anh mẫu ở trên, AI sẽ nghe và tiếp tục hội thoại nhé.",
+        vietnameseExplanation: `Ý bạn vừa nói: "${text}" → Câu tiếng Anh gợi ý: "${target}". (Đang chạy Chế độ Demo; khi có AI API key trên server, AI sẽ dịch sát từng chữ theo đúng ý tiếng Việt bất kỳ bạn nói.)`,
+      },
+    };
+  }
 
   // 1. Real heuristic Grammar analysis
   const grammarIssues: string[] = [];

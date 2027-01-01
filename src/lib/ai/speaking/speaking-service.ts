@@ -9,6 +9,7 @@ import {
 import {
   buildSpeakingSystemPrompt,
   buildSpeakingUserPrompt,
+  detectVietnameseSpeakingInput,
 } from "@/lib/ai/speaking/prompts";
 import {
   SPEAKING_JSON_SCHEMA,
@@ -69,6 +70,14 @@ export async function generateSpeakingTurn(
   const parsedJson = JSON.parse(stripJsonFences(rawText)) as unknown;
   const validated = speakingAiModelOutputSchema.parse(parsedJson);
 
+  const isVietnameseInput = detectVietnameseSpeakingInput(
+    req.userMessage,
+    req.spokenLanguage
+  );
+  const repeatSentence =
+    validated.repeatTargetEnglish?.trim() ||
+    (isVietnameseInput ? validated.feedback.suggestedAnswers.simple : "");
+
   return {
     runtimeMode: "ai",
     provider: adapter.name,
@@ -78,6 +87,10 @@ export async function generateSpeakingTurn(
       speakerLabel: validated.speakerLabel,
       vietnameseHelper: validated.vietnameseHelper,
       suggestedSpeed: validated.suggestedSpeed,
+      isVietnameseHelpTurn:
+        Boolean(validated.isVietnameseHelpTurn || isVietnameseInput) &&
+        Boolean(repeatSentence),
+      repeatTargetEnglish: repeatSentence || undefined,
       feedback: {
         ...validated.feedback,
         pronunciation: buildHonestPronunciationAssessment(req),

@@ -1,7 +1,31 @@
 import type { SpeakingRespondRequest } from "@/lib/ai/speaking/schemas";
 
+const VIETNAMESE_DIACRITIC_REGEX =
+  /[ăâđêôơưàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/i;
+
+const VIETNAMESE_PHRASE_REGEX =
+  /\b(toi muon|em muon|minh muon|khong biet noi|tieng anh la gi|hoc sinh|giao vien|bai hoc|giao an)\b/i;
+
+export function detectVietnameseSpeakingInput(
+  text: string,
+  spokenLanguage?: "en" | "vi" | "auto"
+): boolean {
+  if (spokenLanguage === "vi") return true;
+  if (spokenLanguage === "en") {
+    // Still catch explicit Vietnamese diacritics if user typed Vietnamese
+    return VIETNAMESE_DIACRITIC_REGEX.test(text);
+  }
+  return (
+    VIETNAMESE_DIACRITIC_REGEX.test(text) || VIETNAMESE_PHRASE_REGEX.test(text)
+  );
+}
+
 export function buildSpeakingSystemPrompt(req: SpeakingRespondRequest): string {
   const isBeginner = req.difficulty === "beginner" || req.difficulty === "A1";
+  const isVietnameseHelp = detectVietnameseSpeakingInput(
+    req.userMessage,
+    req.spokenLanguage
+  );
 
   const beginnerRules = isBeginner
     ? [
@@ -36,9 +60,24 @@ export function buildSpeakingSystemPrompt(req: SpeakingRespondRequest): string {
               ? 'PERSONA: You are a friendly colleague at school having an everyday English chat ("AI Partner"). Keep it relaxed and ask one natural follow-up question.'
               : 'PERSONA: You are a helpful English conversation partner ("AI Partner") chatting on the teacher\'s chosen topic. Ask one open, easy-to-answer question.';
 
+  const vietnameseRescueRules = isVietnameseHelp
+    ? [
+        "VIETNAMESE-TO-ENGLISH LIVE RESCUE MODE (ACTIVE FOR THIS TURN):",
+        "- The teacher spoke or typed in VIETNAMESE because they were unsure how to express this idea in English.",
+        "- Set `isVietnameseHelpTurn` to `true`.",
+        "- Translate their exact Vietnamese meaning into ONE clear, natural, easy-to-speak English sentence suited to their CEFR level and the current conversation context, and place ONLY that pure English sentence in `repeatTargetEnglish`.",
+        "- Set `aiReply` to a warm, short English coaching cue containing the exact sentence so they can repeat it aloud right now (e.g., `Try saying: \"<repeatTargetEnglish>\"`). Do NOT move to a new topic yet — wait for them to repeat the English sentence on the next turn!",
+        "- Set `vietnameseHelper` to a warm Vietnamese note explaining the phrasing and inviting them to repeat the English sentence aloud now.",
+        "- Set `suggestedAnswers.simple`, `suggestedAnswers.natural`, and `suggestedAnswers.professional` to 3 English ways to express their exact Vietnamese idea.",
+      ].join("\n")
+    : [
+        "- Set `isVietnameseHelpTurn` to `false` and `repeatTargetEnglish` to `\"\"`.",
+      ].join("\n");
+
   return [
     "You are Teacher English AI — an encouraging English Speaking & Teaching Coach for Vietnamese school teachers.",
     modePersona,
+    vietnameseRescueRules,
     "CONVERSATION BEHAVIOR RULES:",
     beginnerRules,
     "- Never speak too long. Never overwhelm the learner.",
@@ -95,8 +134,12 @@ export function buildSpeakingUserPrompt(req: SpeakingRespondRequest): string {
       : "",
     req.targetSentence ? `Target Practice Sentence: ${req.targetSentence}` : "",
     `Conversation History:\n${historyText}`,
-    `Teacher's latest response (${req.inputMethod}, ${req.durationSeconds}s): "${req.userMessage}"`,
-    "Generate the next concise AI turn (asking at most ONE question) and detailed, encouraging feedback JSON.",
+    `Teacher's latest response (${req.inputMethod}, ${req.durationSeconds}s, detectedLanguage=${
+      detectVietnameseSpeakingInput(req.userMessage, req.spokenLanguage)
+        ? "Vietnamese - help translate & let teacher repeat in English"
+        : "English"
+    }): "${req.userMessage}"`,
+    "Generate the next concise AI turn and detailed, encouraging feedback JSON.",
   ]
     .filter(Boolean)
     .join("\n");

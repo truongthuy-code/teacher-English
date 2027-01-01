@@ -788,6 +788,7 @@ export function SpeakingView({
       text: string;
       inputMethod: "voice" | "text";
       durationSeconds: number;
+      spokenLanguage?: "en" | "vi" | "auto";
     },
     options?: { skipAutoSpeak?: boolean }
   ): Promise<LiveCallTurnResult | null> => {
@@ -883,6 +884,7 @@ export function SpeakingView({
             activeMode === "live-scenario" ? liveDurationMinutes : undefined,
           remainingSeconds:
             activeMode === "live-scenario" ? liveRemainingSeconds : undefined,
+          spokenLanguage: payload.spokenLanguage ?? "auto",
           targetSentence:
             activeMode === "practice-sentences"
               ? activePrompt?.sampleAnswerEnglish
@@ -904,6 +906,8 @@ export function SpeakingView({
           speakerLabel: string;
           vietnameseHelper: string;
           suggestedSpeed: number;
+          isVietnameseHelpTurn?: boolean;
+          repeatTargetEnglish?: string;
           feedback: NonNullable<SpeakingMessageItem["feedback"]>;
         };
       };
@@ -958,15 +962,20 @@ export function SpeakingView({
       saveSpeakingSession(sessionRecord);
 
       if (autoSpeakAi && !options?.skipAutoSpeak) {
-        audioService.play(data.turn.aiReply, {
-          lang: teacher.preferredVoice,
-          rate: data.turn.suggestedSpeed,
-        });
+        audioService.play(
+          data.turn.repeatTargetEnglish || data.turn.aiReply,
+          {
+            lang: teacher.preferredVoice,
+            rate: data.turn.suggestedSpeed,
+          }
+        );
       }
 
       return {
         replyText: data.turn.aiReply,
         suggestedSpeed: data.turn.suggestedSpeed,
+        isVietnameseHelpTurn: data.turn.isVietnameseHelpTurn,
+        repeatTargetEnglish: data.turn.repeatTargetEnglish,
       };
     } catch (err) {
       setApiError(

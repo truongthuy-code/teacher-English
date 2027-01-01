@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  Languages,
   Loader2,
   Mic,
   MicOff,
@@ -36,6 +37,7 @@ interface VoiceRecorderPanelProps {
     text: string;
     inputMethod: "voice" | "text";
     durationSeconds: number;
+    spokenLanguage?: "en" | "vi" | "auto";
   }) => void;
 }
 
@@ -71,6 +73,9 @@ export function VoiceRecorderPanel({
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [inputMethod, setInputMethod] = useState<"voice" | "text">("text");
+  const [voiceInputLang, setVoiceInputLang] = useState<"en" | "vi">("en");
+  const voiceInputLangRef = useRef<"en" | "vi">("en");
+  voiceInputLangRef.current = voiceInputLang;
 
   const [micPermission, setMicPermission] =
     useState<MicPermissionState>("unknown");
@@ -123,7 +128,7 @@ export function VoiceRecorderPanel({
     setInterimTranscript("");
 
     const started = await session.start({
-      lang,
+      lang: voiceInputLangRef.current === "vi" ? "vi-VN" : lang,
       onTranscriptUpdate: (finalText, interimText) => {
         if (finalText) {
           setTranscript(finalText);
@@ -149,7 +154,9 @@ export function VoiceRecorderPanel({
               text: finalClean,
               inputMethod: "voice",
               durationSeconds: result.durationSeconds,
+              spokenLanguage: voiceInputLangRef.current,
             });
+            setVoiceInputLang("en");
             setTranscript("");
             setLastDurationSeconds(0);
             setRecordingSeconds(0);
@@ -228,7 +235,9 @@ export function VoiceRecorderPanel({
       text: clean,
       inputMethod,
       durationSeconds: inputMethod === "voice" ? lastDurationSeconds || recordingSeconds : 0,
+      spokenLanguage: inputMethod === "voice" ? voiceInputLang : "auto",
     });
+    setVoiceInputLang("en");
 
     setTranscript("");
     setInterimTranscript("");
@@ -321,8 +330,29 @@ export function VoiceRecorderPanel({
           </p>
         </div>
 
-        {/* Voice Controls: Stop / Playback / Retry */}
+        {/* Voice Controls: Language Switch / Stop / Playback / Retry */}
         <div className="flex flex-wrap items-center justify-center gap-2">
+          {!isRecording ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setVoiceInputLang((prev) => (prev === "en" ? "vi" : "en"))
+              }
+              className={cn(
+                voiceInputLang === "vi"
+                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  : "bg-white text-slate-700"
+              )}
+            >
+              <Languages className="h-3.5 w-3.5 text-amber-600" />
+              {voiceInputLang === "vi"
+                ? "Đang chọn: Nói Tiếng Việt để AI gợi ý"
+                : "Bí từ? Chuyển sang nói Tiếng Việt"}
+            </Button>
+          ) : null}
+
           {isRecording ? (
             <Button
               type="button"
