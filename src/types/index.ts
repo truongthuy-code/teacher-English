@@ -322,6 +322,7 @@ export interface SpeakingPrompt {
 // === Stage 9: AI Speaking & AI Teaching Practice ===
 
 export type SpeakingModeId =
+  | "live-scenario"
   | "practice-sentences"
   | "everyday-conversation"
   | "classroom-english"

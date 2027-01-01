@@ -399,6 +399,54 @@ function buildContextualReply(
   const turnNumber = Math.floor(req.history.length / 2);
   const lower = `${req.userMessage} ${req.lessonTitle ?? ""} ${req.topic}`.toLowerCase();
 
+  if (req.mode === "live-scenario") {
+    const roleLabel = req.scenarioRole || "AI Roleplay Partner";
+    const topicLabel = req.uploadedContentTitle || req.topic;
+    if (req.remainingSeconds !== undefined && req.remainingSeconds <= 45) {
+      return {
+        aiReply: beginner
+          ? `Thank you for this great conversation about "${topicLabel}"! You spoke very clearly today.`
+          : `Thank you so much for this productive conversation on "${topicLabel}"! You communicated your ideas clearly and confidently.`,
+        speakerLabel: roleLabel,
+        vietnameseHelper:
+          "Phiên giao tiếp theo thời lượng sắp kết thúc — bạn đã hoàn thành rất tốt phần giao tiếp trực tiếp hôm nay!",
+      };
+    }
+
+    const liveTurns = [
+      {
+        en: beginner
+          ? `That is very clear! What is the most important point about "${topicLabel}"?`
+          : `Thank you for sharing that perspective on "${topicLabel}"! Could you tell me one practical example you would highlight next?`,
+        vi: beginner
+          ? `Bạn nói rất rõ! Theo bạn, điểm quan trọng nhất trong "${topicLabel}" là gì?`
+          : `Cảm ơn chia sẻ rất rõ ràng về "${topicLabel}"! Bạn có thể nêu thêm một ví dụ thực tế liên quan đến nội dung này không?`,
+      },
+      {
+        en: beginner
+          ? `I understand! How do you apply this in your school?`
+          : `That makes a lot of sense! What challenge do teachers or students usually face with this topic, and how do you handle it?`,
+        vi: beginner
+          ? "Mình hiểu rồi! Bạn thường áp dụng nội dung này ở trường như thế nào?"
+          : "Rất hợp lý! Giáo viên hoặc học sinh thường gặp khó khăn nào ở chủ đề này và bạn xử lý ra sao?",
+      },
+      {
+        en: beginner
+          ? `Good idea! What should we do next in this situation?`
+          : `Great point! To wrap up this part of "${topicLabel}", what key takeaway would you like everyone to remember?`,
+        vi: beginner
+          ? "Ý tưởng hay quá! Trong tình huống này mình nên làm bước tiếp theo là gì?"
+          : `Ý rất hay! Để chốt lại phần này về "${topicLabel}", thông điệp cốt lõi bạn muốn nhấn mạnh là gì?`,
+      },
+    ];
+    const pick = liveTurns[turnNumber % liveTurns.length];
+    return {
+      aiReply: pick.en,
+      speakerLabel: roleLabel,
+      vietnameseHelper: pick.vi,
+    };
+  }
+
   if (req.mode === "classroom-english") {
     if (lower.includes("operating system") || lower.includes("hệ điều hành")) {
       const studentTurns = [

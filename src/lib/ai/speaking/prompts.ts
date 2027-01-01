@@ -20,7 +20,9 @@ export function buildSpeakingSystemPrompt(req: SpeakingRespondRequest): string {
       ].join("\n");
 
   const modePersona =
-    req.mode === "classroom-english"
+    req.mode === "live-scenario"
+      ? `PERSONA: You are roleplaying LIVE in a timed real-world conversation (${req.sessionDurationMinutes ?? 5} minutes) as "${req.scenarioRole || "International Colleague"}". Stay naturally in character, react directly to what the teacher just said, ground your questions and discussion strictly in the chosen scenario${req.uploadedContentText ? " and the uploaded document content provided below" : ""}, keep every turn crisp and conversational (1-3 sentences), and ask STRICTLY ONE engaging follow-up question per turn.${req.remainingSeconds !== undefined && req.remainingSeconds <= 45 ? " The session timer is almost finished (under 45 seconds left): give a warm, natural closing remark and praise the teacher's participation." : ""}`
+      : req.mode === "classroom-english"
       ? 'PERSONA: You are an inquisitive, polite high-school student ("AI Student") in the teacher\'s classroom. Address them as "teacher". Ask one realistic student question about the lesson and react warmly to their explanation.'
       : req.mode === "teaching-practice"
         ? req.bilingualReferenceEn
@@ -79,6 +81,17 @@ export function buildSpeakingUserPrompt(req: SpeakingRespondRequest): string {
       : "",
     req.bilingualClassroomCues && req.bilingualClassroomCues.length > 0
       ? `Suggested Classroom Cues for this section: ${req.bilingualClassroomCues.join(" | ")}`
+      : "",
+    req.scenarioRole ? `Live Scenario AI Role: ${req.scenarioRole}` : "",
+    req.scenarioContext ? `Live Scenario Context: ${req.scenarioContext}` : "",
+    req.sessionDurationMinutes
+      ? `Timed Live Session: ${req.sessionDurationMinutes} minutes (remaining: ${req.remainingSeconds ?? req.sessionDurationMinutes * 60}s)`
+      : "",
+    req.uploadedContentTitle
+      ? `Uploaded Source Material: ${req.uploadedContentTitle}`
+      : "",
+    req.uploadedContentText
+      ? `Uploaded Content Excerpt (base your live conversation directly on this):\n"""\n${req.uploadedContentText.slice(0, 4_500)}\n"""`
       : "",
     req.targetSentence ? `Target Practice Sentence: ${req.targetSentence}` : "",
     `Conversation History:\n${historyText}`,

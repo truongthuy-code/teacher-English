@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const speakingModeSchema = z.enum([
+  "live-scenario",
   "practice-sentences",
   "everyday-conversation",
   "classroom-english",
@@ -37,6 +38,16 @@ export const speakingRespondRequestSchema = z.object({
   bilingualReferenceVi: z.string().max(3200).optional(),
   bilingualReferenceEn: z.string().max(3200).optional(),
   bilingualClassroomCues: z.array(z.string().max(300)).max(6).optional(),
+  scenarioRole: z.string().max(160).optional(),
+  scenarioContext: z.string().max(600).optional(),
+  uploadedContentTitle: z.string().max(240).optional(),
+  uploadedContentText: z
+    .string()
+    .max(150_000)
+    .optional()
+    .transform((s) => (s ? s.slice(0, 6_000) : undefined)),
+  sessionDurationMinutes: z.number().int().min(1).max(30).optional(),
+  remainingSeconds: z.number().int().min(0).max(1800).optional(),
   userMessage: z.string().min(1).max(1500),
   inputMethod: z.enum(["voice", "text"]).default("text"),
   durationSeconds: z.number().min(0).max(600).default(0),

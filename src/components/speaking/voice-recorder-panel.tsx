@@ -28,8 +28,10 @@ interface VoiceRecorderPanelProps {
   lang?: string;
   disabled?: boolean;
   isSubmitting?: boolean;
+  autoSendOnStop?: boolean;
   placeholder?: string;
   quickStarterPhrase?: string;
+  onRecordingStart?: () => void;
   onSubmitTurn: (payload: {
     text: string;
     inputMethod: "voice" | "text";
@@ -47,12 +49,18 @@ export function VoiceRecorderPanel({
   lang = "en-US",
   disabled = false,
   isSubmitting = false,
+  autoSendOnStop = false,
   placeholder = "Nhấn nút Micro lớn để nói tiếng Anh, hoặc gõ trực tiếp câu trả lời vào đây...",
   quickStarterPhrase,
+  onRecordingStart,
   onSubmitTurn,
 }: VoiceRecorderPanelProps) {
   const sessionRef = useRef<VoiceRecorderSession | null>(null);
   const playbackAudioRef = useRef<HTMLAudioElement | null>(null);
+  const autoSendRef = useRef(autoSendOnStop);
+  const onSubmitRef = useRef(onSubmitTurn);
+  autoSendRef.current = autoSendOnStop;
+  onSubmitRef.current = onSubmitTurn;
 
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -134,9 +142,21 @@ export function VoiceRecorderPanel({
         if (result.audioUrl) {
           setRecordedAudioUrl(result.audioUrl);
         }
-        if (result.transcript) {
-          setTranscript(result.transcript);
-          setInputMethod("voice");
+        const finalClean = (result.transcript ?? "").replace(/\s+/g, " ").trim();
+        if (finalClean) {
+          if (autoSendRef.current) {
+            onSubmitRef.current({
+              text: finalClean,
+              inputMethod: "voice",
+              durationSeconds: result.durationSeconds,
+            });
+            setTranscript("");
+            setLastDurationSeconds(0);
+            setRecordingSeconds(0);
+          } else {
+            setTranscript(finalClean);
+            setInputMethod("voice");
+          }
         }
       },
     });
@@ -145,6 +165,7 @@ export function VoiceRecorderPanel({
       setMicPermission("granted");
       setIsRecording(true);
       setInputMethod("voice");
+      onRecordingStart?.();
     }
   };
 

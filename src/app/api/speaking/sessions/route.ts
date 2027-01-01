@@ -129,28 +129,47 @@ export async function POST(request: Request) {
   }
 
   const s = parsed.data;
-  const { data: sessionRow, error: sErr } = await supabase
+  const upsertPayload = {
+    user_id: user.id,
+    client_session_id: s.id,
+    mode: s.mode,
+    title: s.title,
+    topic: s.topic,
+    difficulty: s.difficulty,
+    subject_id: s.subjectId ?? null,
+    subject_name: s.subjectName ?? null,
+    lesson_id: s.lessonId ?? null,
+    lesson_title: s.lessonTitle ?? null,
+    teaching_task: s.teachingTask ?? null,
+    runtime_mode: s.runtimeMode,
+    updated_at: new Date().toISOString(),
+  };
+
+  let { data: sessionRow, error: sErr } = await supabase
     .from("speaking_sessions")
-    .upsert(
-      {
-        user_id: user.id,
-        client_session_id: s.id,
-        mode: s.mode,
-        title: s.title,
-        topic: s.topic,
-        difficulty: s.difficulty,
-        subject_id: s.subjectId ?? null,
-        subject_name: s.subjectName ?? null,
-        lesson_id: s.lessonId ?? null,
-        lesson_title: s.lessonTitle ?? null,
-        teaching_task: s.teachingTask ?? null,
-        runtime_mode: s.runtimeMode,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id,client_session_id" }
-    )
+    .upsert(upsertPayload, { onConflict: "user_id,client_session_id" })
     .select("id")
     .single();
+
+  // Graceful fallback if migration #11 hasn't been executed on Supabase yet
+  if (sErr && sErr.code === "23514" && s.mode === "live-scenario") {
+    const retry = await supabase
+      .from("speaking_sessions")
+      .upsert(
+        {
+          ...upsertPayload,
+          mode: "free-conversation",
+          title: s.title.startsWith("[Tình huống")
+            ? s.title
+            : `[Tình huống trực tiếp] ${s.title}`,
+        },
+        { onConflict: "user_id,client_session_id" }
+      )
+      .select("id")
+      .single();
+    sessionRow = retry.data;
+    sErr = retry.error;
+  }
 
   if (sErr || !sessionRow) {
     return NextResponse.json(

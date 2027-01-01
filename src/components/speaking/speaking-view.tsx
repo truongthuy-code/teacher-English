@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -16,17 +17,27 @@ import {
   Languages,
   MessageCircle,
   Mic,
+  Pause,
+  Play,
   Plus,
   Presentation,
+  Radio,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  Square,
   Turtle,
   Volume2,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { AiFeedbackPanel } from "@/components/speaking/ai-feedback-panel";
+import {
+  LIVE_SCENARIO_PRESETS,
+  LiveScenarioPanel,
+  type LiveScenarioDuration,
+  type LiveScenarioSourceType,
+} from "@/components/speaking/live-scenario-panel";
 import { SpeakingChatPanel } from "@/components/speaking/speaking-chat-panel";
 import { VoiceRecorderPanel } from "@/components/speaking/voice-recorder-panel";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +50,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { ErrorBanner } from "@/components/ui/state-banner";
 import { Switch } from "@/components/ui/switch";
 import type { SafeAiRuntimeInfo } from "@/lib/ai/config";
@@ -76,6 +88,14 @@ const SPEAKING_MODES: {
   description: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  {
+    id: "live-scenario",
+    label: "Live Scenario",
+    shortLabel: "Tình huống (3/5/10p)",
+    description:
+      "Giao tiếp tình huống trực tiếp có đồng hồ 3, 5 hoặc 10 phút — chọn chủ đề hoặc tải tài liệu/nội dung lên để nói chuyện trực tiếp với AI.",
+    icon: Radio,
+  },
   {
     id: "practice-sentences",
     label: "Practice Sentences",
@@ -208,11 +228,28 @@ function buildOpeningMessage(params: {
   lessonEnglishTitle?: string;
   teachingTask?: string;
   targetPrompt?: SpeakingPrompt;
+  liveScenario?: {
+    aiRole: string;
+    openingEn: string;
+    openingVi: string;
+  };
 }): SpeakingMessageItem {
   const beginner =
     params.difficulty === "beginner" || params.difficulty === "A1";
   const speed = beginner ? 0.75 : 0.92;
   const now = new Date().toISOString();
+
+  if (params.mode === "live-scenario" && params.liveScenario) {
+    return {
+      id: `msg-open-${Date.now()}`,
+      role: "ai",
+      speakerLabel: params.liveScenario.aiRole || "AI Roleplay Partner",
+      text: params.liveScenario.openingEn,
+      vietnameseHelper: params.liveScenario.openingVi,
+      suggestedSpeed: speed,
+      createdAt: now,
+    };
+  }
 
   if (params.mode === "classroom-english") {
     const lessonName =
@@ -315,14 +352,40 @@ export function SpeakingView({
   initialLessonId,
   initialBilingualPlanId,
 }: SpeakingViewProps) {
-  const { teacher, subjects, lessons, speakingSessions, saveSpeakingSession } =
-    useDemoStore();
+  const {
+    teacher,
+    subjects,
+    lessons,
+    documents,
+    addDocument,
+    speakingSessions,
+    saveSpeakingSession,
+  } = useDemoStore();
 
   const [activeMode, setActiveMode] = useState<SpeakingModeId>(initialMode);
   const [difficulty, setDifficulty] = useState<SpeakingDifficulty>(
     mapTeacherLevelToDifficulty(teacher.englishStartLevel)
   );
   const [autoSpeakAi, setAutoSpeakAi] = useState(true);
+
+  // Live Scenario (3 / 5 / 10-minute timed direct AI conversation) state
+  const [liveDurationMinutes, setLiveDurationMinutes] =
+    useState<LiveScenarioDuration>(5);
+  const [liveRemainingSeconds, setLiveRemainingSeconds] = useState<number>(300);
+  const [liveTimerRunning, setLiveTimerRunning] = useState<boolean>(false);
+  const [liveSessionEnded, setLiveSessionEnded] = useState<boolean>(false);
+  const [liveSourceType, setLiveSourceType] =
+    useState<LiveScenarioSourceType>("topic");
+  const [livePresetId, setLivePresetId] = useState<string>(
+    LIVE_SCENARIO_PRESETS[0].id
+  );
+  const [liveCustomTopic, setLiveCustomTopic] = useState<string>("");
+  const [liveAiRole, setLiveAiRole] = useState<string>(
+    LIVE_SCENARIO_PRESETS[0].aiRole
+  );
+  const [liveUploadedTitle, setLiveUploadedTitle] = useState<string>("");
+  const [liveUploadedText, setLiveUploadedText] = useState<string>("");
+  const [liveAutoSendOnStop, setLiveAutoSendOnStop] = useState<boolean>(true);
 
   // Saved Bilingual Lesson Plans for Teaching Practice
   const [savedBilingualPlans, setSavedBilingualPlans] = useState<
@@ -530,7 +593,68 @@ export function SpeakingView({
     activeBilingualBlock,
   ]);
 
+  const activeLivePreset = useMemo(
+    () =>
+      LIVE_SCENARIO_PRESETS.find((p) => p.id === livePresetId) ??
+      LIVE_SCENARIO_PRESETS[0],
+    [livePresetId]
+  );
+
+  const liveScenarioMeta = useMemo(() => {
+    const beginner = difficulty === "beginner" || difficulty === "A1";
+    const role = liveAiRole.trim() || activeLivePreset.aiRole;
+
+    if (liveSourceType === "upload") {
+      const title = liveUploadedTitle.trim() || "Tài liệu giáo viên tải lên";
+      return {
+        title,
+        aiRole: role,
+        context: `Giao tiếp trực tiếp bằng tiếng Anh xoay quanh nội dung tệp/văn bản "${title}".`,
+        openingEn: beginner
+          ? `Hello! I read your material "${title}". What is the main topic we should talk about first?`
+          : `Hello! I've reviewed your uploaded material "${title}". Let's start our ${liveDurationMinutes}-minute live conversation — what key point from this content would you like to introduce first?`,
+        openingVi: `Xin chào! AI đã đọc nội dung "${title}". Hãy bấm nút Micro và mở đầu trao đổi về điểm chính đầu tiên của tài liệu này nhé!`,
+        starterEn: `Hello! Today I would like to discuss "${title}". The main idea is...`,
+      };
+    }
+
+    if (livePresetId === "custom") {
+      const title = liveCustomTopic.trim() || "Giao tiếp tình huống tự chọn";
+      return {
+        title,
+        aiRole: role,
+        context: `Tình huống giao tiếp trực tiếp theo chủ đề tự chọn: ${title}.`,
+        openingEn: beginner
+          ? `Hello! Let's talk about "${title}". How would you like to start?`
+          : `Welcome to our ${liveDurationMinutes}-minute live scenario on "${title}"! I'm ready — how would you like to open our conversation?`,
+        openingVi: `Chào mừng bạn đến phiên giao tiếp ${liveDurationMinutes} phút về "${title}". Hãy nhấn Micro để bắt đầu cuộc trò chuyện trực tiếp nhé!`,
+        starterEn: `Hello! Nice to talk with you today about ${title}.`,
+      };
+    }
+
+    return {
+      title: activeLivePreset.title,
+      aiRole: role,
+      context: activeLivePreset.context,
+      openingEn: beginner
+        ? activeLivePreset.openingEnBeginner
+        : activeLivePreset.openingEn,
+      openingVi: activeLivePreset.openingVi,
+      starterEn: activeLivePreset.starterEn,
+    };
+  }, [
+    difficulty,
+    liveAiRole,
+    liveSourceType,
+    liveUploadedTitle,
+    liveDurationMinutes,
+    livePresetId,
+    liveCustomTopic,
+    activeLivePreset,
+  ]);
+
   const activeTopic = useMemo(() => {
+    if (activeMode === "live-scenario") return liveScenarioMeta.title;
     if (activeMode === "everyday-conversation") return everydayTopic;
     if (activeMode === "free-conversation")
       return freeTopic.trim() || FREE_TOPICS[0];
@@ -550,10 +674,14 @@ export function SpeakingView({
     isUsingBilingualPlan,
     selectedBilingualPlan,
     activeBilingualBlock,
+    liveScenarioMeta.title,
   ]);
 
   // Initialize a fresh conversation cleanly whenever mode / prompt / core context changes
-  const startNewSession = (overrideMode?: SpeakingModeId) => {
+  const startNewSession = (
+    overrideMode?: SpeakingModeId,
+    options?: { startLiveTimer?: boolean; speakOpener?: boolean }
+  ) => {
     const modeToUse = overrideMode ?? activeMode;
     audioService.stop();
     setApiError(null);
@@ -562,6 +690,9 @@ export function SpeakingView({
     setSessionId(nextId);
     setRemainingPracticeSeconds(practiceMinutes * 60);
     setPracticeTimerRunning(false);
+    setLiveRemainingSeconds(liveDurationMinutes * 60);
+    setLiveTimerRunning(Boolean(options?.startLiveTimer));
+    setLiveSessionEnded(false);
 
     const opener = buildOpeningMessage({
       mode: modeToUse,
@@ -571,8 +702,23 @@ export function SpeakingView({
       lessonEnglishTitle: activeLesson?.englishTitle,
       teachingTask: computedTeachingTask,
       targetPrompt: activePrompt,
+      liveScenario:
+        modeToUse === "live-scenario"
+          ? {
+              aiRole: liveScenarioMeta.aiRole,
+              openingEn: liveScenarioMeta.openingEn,
+              openingVi: liveScenarioMeta.openingVi,
+            }
+          : undefined,
     });
     setMessages([opener]);
+
+    if (options?.speakOpener && autoSpeakAi) {
+      audioService.play(opener.text, {
+        lang: teacher.preferredVoice,
+        rate: opener.suggestedSpeed ?? 0.88,
+      });
+    }
   };
 
   useEffect(() => {
@@ -587,6 +733,8 @@ export function SpeakingView({
     teachingSource,
     selectedBilingualPlanId,
     selectedBilingualBlockIdx,
+    livePresetId,
+    liveSourceType,
   ]);
 
   // Countdown timer for Teaching Practice
@@ -604,6 +752,22 @@ export function SpeakingView({
     return () => window.clearInterval(timer);
   }, [activeMode, practiceTimerRunning]);
 
+  // Countdown timer for Live Scenario (3 / 5 / 10 minutes)
+  useEffect(() => {
+    if (activeMode !== "live-scenario" || !liveTimerRunning) return;
+    const timer = window.setInterval(() => {
+      setLiveRemainingSeconds((prev) => {
+        if (prev <= 1) {
+          setLiveTimerRunning(false);
+          setLiveSessionEnded(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeMode, liveTimerRunning]);
+
   const handleSubmitTurn = async (payload: {
     text: string;
     inputMethod: "voice" | "text";
@@ -611,6 +775,10 @@ export function SpeakingView({
   }) => {
     setApiError(null);
     setIsSubmitting(true);
+
+    if (activeMode === "live-scenario" && !liveTimerRunning && !liveSessionEnded && liveRemainingSeconds > 0) {
+      setLiveTimerRunning(true);
+    }
 
     const userMsgId = `msg-user-${Date.now()}`;
     const userMessageObj: SpeakingMessageItem = {
@@ -679,6 +847,24 @@ export function SpeakingView({
             isUsingBilingualPlan && activeBilingualBlock
               ? activeBilingualBlock.classroomCues.slice(0, 6)
               : undefined,
+          scenarioRole:
+            activeMode === "live-scenario" ? liveScenarioMeta.aiRole : undefined,
+          scenarioContext:
+            activeMode === "live-scenario" ? liveScenarioMeta.context : undefined,
+          uploadedContentTitle:
+            activeMode === "live-scenario" && liveSourceType === "upload"
+              ? liveUploadedTitle || "Tài liệu giáo viên tải lên"
+              : undefined,
+          uploadedContentText:
+            activeMode === "live-scenario" &&
+            liveSourceType === "upload" &&
+            liveUploadedText.trim()
+              ? liveUploadedText.trim()
+              : undefined,
+          sessionDurationMinutes:
+            activeMode === "live-scenario" ? liveDurationMinutes : undefined,
+          remainingSeconds:
+            activeMode === "live-scenario" ? liveRemainingSeconds : undefined,
           targetSentence:
             activeMode === "practice-sentences"
               ? activePrompt?.sampleAnswerEnglish
@@ -795,6 +981,9 @@ export function SpeakingView({
   }, [messages, selectedFeedbackMessageId]);
 
   const quickStarterPhrase = useMemo(() => {
+    if (activeMode === "live-scenario") {
+      return liveScenarioMeta.starterEn;
+    }
     if (activeMode === "practice-sentences") {
       return activePrompt?.sampleAnswerEnglish;
     }
@@ -824,7 +1013,44 @@ export function SpeakingView({
       return "Good morning! I am fine, thank you. Today I teach Informatics.";
     }
     return undefined;
-  }, [activeMode, activePrompt, isUsingBilingualPlan, activeBilingualBlock]);
+  }, [
+    activeMode,
+    activePrompt,
+    isUsingBilingualPlan,
+    activeBilingualBlock,
+    liveScenarioMeta.starterEn,
+  ]);
+
+  const liveSessionStats = useMemo(() => {
+    const userMsgs = messages.filter((m) => m.role === "user");
+    const withFeedback = userMsgs.filter((m) => Boolean(m.feedback));
+    const avgScore =
+      withFeedback.length > 0
+        ? Math.round(
+            withFeedback.reduce((sum, m) => {
+              const fb = m.feedback!;
+              return (
+                sum +
+                (fb.grammar.score +
+                  fb.vocabulary.score +
+                  fb.naturalness.score +
+                  fb.clarity.score +
+                  fb.subjectAccuracy.score) /
+                  5
+              );
+            }, 0) / withFeedback.length
+          )
+        : null;
+    const elapsedSeconds = Math.max(
+      0,
+      liveDurationMinutes * 60 - liveRemainingSeconds
+    );
+    return {
+      turns: userMsgs.length,
+      avgScore,
+      elapsedSeconds,
+    };
+  }, [messages, liveDurationMinutes, liveRemainingSeconds]);
 
   const activeModeMeta =
     SPEAKING_MODES.find((m) => m.id === activeMode) ?? SPEAKING_MODES[0];
@@ -835,7 +1061,7 @@ export function SpeakingView({
     <div className="space-y-5">
       <PageHeader
         title="AI Speaking & AI Teaching Practice"
-        description="Luyện nói 6 chế độ cùng AI học sinh, AI Coach và tập giảng theo chính giáo án của bạn — nhẹ nhàng, khuyến khích, không áp lực."
+        description="Luyện nói 7 chế độ gồm giao tiếp tình huống trực tiếp 3/5/10 phút, AI học sinh, AI Coach và tập giảng theo chính giáo án của bạn — nhẹ nhàng, khuyến khích, không áp lực."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={aiRuntime.configured ? "success" : "warning"}>
@@ -874,8 +1100,8 @@ export function SpeakingView({
         </div>
       ) : null}
 
-      {/* 1. Speaking Dashboard — 6 Mode Selector Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* 1. Speaking Dashboard — 7 Mode Selector Cards */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
         {SPEAKING_MODES.map((m) => {
           const Icon = m.icon;
           const active = m.id === activeMode;
@@ -954,6 +1180,48 @@ export function SpeakingView({
                   </p>
                 ) : null}
               </div>
+
+              {/* Live Scenario Timed Direct Conversation Controls (3 / 5 / 10 min + Topic / Upload) */}
+              {activeMode === "live-scenario" ? (
+                <LiveScenarioPanel
+                  durationMinutes={liveDurationMinutes}
+                  onChangeDuration={(mins) => {
+                    setLiveDurationMinutes(mins);
+                    setLiveRemainingSeconds(mins * 60);
+                    setLiveTimerRunning(false);
+                    setLiveSessionEnded(false);
+                  }}
+                  sourceType={liveSourceType}
+                  onChangeSourceType={(src) => setLiveSourceType(src)}
+                  selectedPresetId={livePresetId}
+                  onSelectPreset={(id) => {
+                    setLivePresetId(id);
+                    const found = LIVE_SCENARIO_PRESETS.find((p) => p.id === id);
+                    if (found) setLiveAiRole(found.aiRole);
+                  }}
+                  customTopic={liveCustomTopic}
+                  onChangeCustomTopic={setLiveCustomTopic}
+                  aiRole={liveAiRole}
+                  onChangeAiRole={setLiveAiRole}
+                  uploadedTitle={liveUploadedTitle}
+                  uploadedText={liveUploadedText}
+                  onApplyUploadedContent={(title, text) => {
+                    setLiveUploadedTitle(title);
+                    setLiveUploadedText(text);
+                  }}
+                  autoSendOnStop={liveAutoSendOnStop}
+                  onToggleAutoSend={setLiveAutoSendOnStop}
+                  documents={documents}
+                  subjects={subjects}
+                  onDocumentUploaded={addDocument}
+                  onApplyAndStart={() =>
+                    startNewSession("live-scenario", {
+                      startLiveTimer: true,
+                      speakOpener: true,
+                    })
+                  }
+                />
+              ) : null}
 
               {/* Teaching Practice Source Selector: Saved Bilingual Lesson Plans vs Sample Lessons */}
               {activeMode === "teaching-practice" ? (
@@ -1439,6 +1707,198 @@ export function SpeakingView({
 
         {/* RIGHT COLUMN (8 cols): Active Task/Sample Card + Chat Thread + Voice Recorder + AI Feedback */}
         <div className="space-y-4 lg:col-span-8">
+          {/* Live Scenario Timed Conversation Control Bar & Summary */}
+          {activeMode === "live-scenario" ? (
+            <Card className="border-blue-200 bg-gradient-to-br from-blue-50/80 via-white to-indigo-50/40">
+              <CardContent className="space-y-3 p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={liveTimerRunning ? "success" : "core"}
+                        className="gap-1"
+                      >
+                        <Radio className="h-3 w-3" />
+                        {liveTimerRunning
+                          ? "Đang giao tiếp trực tiếp"
+                          : liveSessionEnded
+                            ? "Đã hoàn thành phiên"
+                            : "Sẵn sàng giao tiếp trực tiếp"}
+                      </Badge>
+                      <Badge variant="outline" className="bg-white">
+                        {liveSourceType === "upload"
+                          ? "Nguồn: Tài liệu tải lên"
+                          : "Nguồn: Chủ đề tình huống"}
+                      </Badge>
+                      <Badge variant="outline" className="bg-white text-blue-700">
+                        Vai AI: {liveScenarioMeta.aiRole.split("(")[0].trim()}
+                      </Badge>
+                    </div>
+                    <h3 className="truncate text-base font-bold text-slate-900">
+                      {liveScenarioMeta.title}
+                    </h3>
+                    <p className="text-xs text-slate-600">
+                      {liveScenarioMeta.context}
+                    </p>
+                  </div>
+
+                  {/* Large Countdown Timer */}
+                  <div className="flex shrink-0 flex-col items-center rounded-xl border border-blue-200 bg-white px-4 py-2.5 shadow-xs">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                      Thời gian còn lại
+                    </span>
+                    <span
+                      className={cn(
+                        "font-mono text-2xl font-extrabold tabular-nums",
+                        liveRemainingSeconds <= 30 && liveTimerRunning
+                          ? "text-red-600"
+                          : "text-blue-700"
+                      )}
+                    >
+                      {String(Math.floor(liveRemainingSeconds / 60)).padStart(
+                        2,
+                        "0"
+                      )}
+                      :{String(liveRemainingSeconds % 60).padStart(2, "0")}
+                    </span>
+                    <span className="text-[10px] text-slate-500">
+                      Mục tiêu {liveDurationMinutes} phút
+                    </span>
+                  </div>
+                </div>
+
+                {/* Progress Bar */}
+                <Progress
+                  value={Math.min(
+                    100,
+                    Math.round(
+                      ((liveDurationMinutes * 60 - liveRemainingSeconds) /
+                        Math.max(1, liveDurationMinutes * 60)) *
+                        100
+                    )
+                  )}
+                />
+
+                {/* Live Timer Controls */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {!liveTimerRunning && !liveSessionEnded ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        if (messages.length <= 1) {
+                          startNewSession("live-scenario", {
+                            startLiveTimer: true,
+                            speakOpener: true,
+                          });
+                        } else {
+                          setLiveTimerRunning(true);
+                        }
+                      }}
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      {messages.length <= 1
+                        ? "Bắt đầu & nghe AI mở lời"
+                        : "Tiếp tục đếm giờ"}
+                    </Button>
+                  ) : null}
+
+                  {liveTimerRunning ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="bg-white"
+                      onClick={() => setLiveTimerRunning(false)}
+                    >
+                      <Pause className="h-3.5 w-3.5" />
+                      Tạm dừng đồng hồ
+                    </Button>
+                  ) : null}
+
+                  {!liveSessionEnded && liveSessionStats.turns > 0 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setLiveTimerRunning(false);
+                        setLiveSessionEnded(true);
+                      }}
+                    >
+                      <Square className="h-3.5 w-3.5" />
+                      Kết thúc & Tổng kết phiên
+                    </Button>
+                  ) : null}
+
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      startNewSession("live-scenario", {
+                        startLiveTimer: false,
+                        speakOpener: false,
+                      })
+                    }
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Làm mới phiên ({liveDurationMinutes} phút)
+                  </Button>
+                </div>
+
+                {/* Live Session Completion Summary */}
+                {liveSessionEnded ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs text-emerald-950">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-900">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        Hoàn thành phiên giao tiếp trực tiếp!
+                      </p>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 bg-white text-xs"
+                        onClick={() =>
+                          startNewSession("live-scenario", {
+                            startLiveTimer: true,
+                            speakOpener: true,
+                          })
+                        }
+                      >
+                        Luyện phiên mới ({liveDurationMinutes} phút)
+                      </Button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-3 gap-2">
+                      <div className="rounded-lg bg-white/90 p-2 text-center">
+                        <p className="text-[10px] text-slate-500">Thời gian nói</p>
+                        <p className="text-sm font-bold text-slate-900">
+                          {Math.floor(liveSessionStats.elapsedSeconds / 60)}p{" "}
+                          {liveSessionStats.elapsedSeconds % 60}s
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white/90 p-2 text-center">
+                        <p className="text-[10px] text-slate-500">Số lượt giao tiếp</p>
+                        <p className="text-sm font-bold text-slate-900">
+                          {liveSessionStats.turns} lượt
+                        </p>
+                      </div>
+                      <div className="rounded-lg bg-white/90 p-2 text-center">
+                        <p className="text-[10px] text-slate-500">Điểm trung bình</p>
+                        <p className="text-sm font-bold text-blue-700">
+                          {liveSessionStats.avgScore !== null
+                            ? `${liveSessionStats.avgScore}/100`
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          ) : null}
+
           {/* Mode-specific Highlight Card (Practice Sentences model OR Teaching Practice Mission) */}
           {activeMode === "practice-sentences" && activePrompt ? (
             <Card className="border-blue-200/80 bg-blue-50/40">
@@ -1814,6 +2274,19 @@ export function SpeakingView({
           <VoiceRecorderPanel
             lang={teacher.preferredVoice}
             isSubmitting={isSubmitting}
+            autoSendOnStop={
+              activeMode === "live-scenario" && liveAutoSendOnStop
+            }
+            onRecordingStart={() => {
+              if (
+                activeMode === "live-scenario" &&
+                !liveTimerRunning &&
+                !liveSessionEnded &&
+                liveRemainingSeconds > 0
+              ) {
+                setLiveTimerRunning(true);
+              }
+            }}
             quickStarterPhrase={quickStarterPhrase}
             onSubmitTurn={(payload) => void handleSubmitTurn(payload)}
           />

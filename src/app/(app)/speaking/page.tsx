@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 };
 
 const VALID_MODES: SpeakingModeId[] = [
+  "live-scenario",
   "practice-sentences",
   "everyday-conversation",
   "classroom-english",
