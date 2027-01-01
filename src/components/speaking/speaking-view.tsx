@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -32,6 +32,10 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { useDemoStore } from "@/components/providers/demo-store-provider";
 import { AiFeedbackPanel } from "@/components/speaking/ai-feedback-panel";
+import {
+  HandsFreeCallPanel,
+  type LiveCallTurnResult,
+} from "@/components/speaking/hands-free-call-panel";
 import {
   LIVE_SCENARIO_PRESETS,
   LiveScenarioPanel,
@@ -386,6 +390,9 @@ export function SpeakingView({
   const [liveUploadedTitle, setLiveUploadedTitle] = useState<string>("");
   const [liveUploadedText, setLiveUploadedText] = useState<string>("");
   const [liveAutoSendOnStop, setLiveAutoSendOnStop] = useState<boolean>(true);
+  const [liveCallAutoStartSignal, setLiveCallAutoStartSignal] =
+    useState<number>(0);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Saved Bilingual Lesson Plans for Teaching Practice
   const [savedBilingualPlans, setSavedBilingualPlans] = useState<
@@ -768,11 +775,22 @@ export function SpeakingView({
     return () => window.clearInterval(timer);
   }, [activeMode, liveTimerRunning]);
 
-  const handleSubmitTurn = async (payload: {
-    text: string;
-    inputMethod: "voice" | "text";
-    durationSeconds: number;
-  }) => {
+  // Auto-scroll conversation thread to the newest turn
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+  }, [messages.length]);
+
+  const handleSubmitTurn = async (
+    payload: {
+      text: string;
+      inputMethod: "voice" | "text";
+      durationSeconds: number;
+    },
+    options?: { skipAutoSpeak?: boolean }
+  ): Promise<LiveCallTurnResult | null> => {
     setApiError(null);
     setIsSubmitting(true);
 
@@ -939,18 +957,24 @@ export function SpeakingView({
       };
       saveSpeakingSession(sessionRecord);
 
-      if (autoSpeakAi) {
+      if (autoSpeakAi && !options?.skipAutoSpeak) {
         audioService.play(data.turn.aiReply, {
           lang: teacher.preferredVoice,
           rate: data.turn.suggestedSpeed,
         });
       }
+
+      return {
+        replyText: data.turn.aiReply,
+        suggestedSpeed: data.turn.suggestedSpeed,
+      };
     } catch (err) {
       setApiError(
         err instanceof Error
           ? err.message
           : "Đã xảy ra lỗi khi gửi câu trả lời cho AI."
       );
+      return null;
     } finally {
       setIsSubmitting(false);
     }
@@ -1214,12 +1238,15 @@ export function SpeakingView({
                   documents={documents}
                   subjects={subjects}
                   onDocumentUploaded={addDocument}
-                  onApplyAndStart={() =>
+                  onApplyAndStart={() => {
                     startNewSession("live-scenario", {
                       startLiveTimer: true,
-                      speakOpener: true,
-                    })
-                  }
+                      speakOpener: !liveAutoSendOnStop,
+                    });
+                    if (liveAutoSendOnStop) {
+                      setLiveCallAutoStartSignal((n) => n + 1);
+                    }
+                  }}
                 />
               ) : null}
 
@@ -1789,10 +1816,16 @@ export function SpeakingView({
                         if (messages.length <= 1) {
                           startNewSession("live-scenario", {
                             startLiveTimer: true,
-                            speakOpener: true,
+                            speakOpener: !liveAutoSendOnStop,
                           });
+                          if (liveAutoSendOnStop) {
+                            setLiveCallAutoStartSignal((n) => n + 1);
+                          }
                         } else {
                           setLiveTimerRunning(true);
+                          if (liveAutoSendOnStop) {
+                            setLiveCallAutoStartSignal((n) => n + 1);
+                          }
                         }
                       }}
                     >
@@ -1860,12 +1893,15 @@ export function SpeakingView({
                         size="sm"
                         variant="outline"
                         className="h-7 bg-white text-xs"
-                        onClick={() =>
+                        onClick={() => {
                           startNewSession("live-scenario", {
                             startLiveTimer: true,
-                            speakOpener: true,
-                          })
-                        }
+                            speakOpener: !liveAutoSendOnStop,
+                          });
+                          if (liveAutoSendOnStop) {
+                            setLiveCallAutoStartSignal((n) => n + 1);
+                          }
+                        }}
                       >
                         Luyện phiên mới ({liveDurationMinutes} phút)
                       </Button>
@@ -2253,7 +2289,10 @@ export function SpeakingView({
                 </Badge>
               </div>
             </CardHeader>
-            <CardContent className="max-h-[420px] overflow-y-auto bg-slate-50/40 p-4">
+            <CardContent
+              ref={chatScrollRef}
+              className="max-h-[420px] overflow-y-auto bg-slate-50/40 p-4"
+            >
               <SpeakingChatPanel
                 messages={messages}
                 preferredLang={teacher.preferredVoice}
@@ -2270,26 +2309,60 @@ export function SpeakingView({
             <ErrorBanner title="Không thể gửi phản hồi" description={apiError} />
           ) : null}
 
-          {/* Voice Interface & Transcript Input */}
-          <VoiceRecorderPanel
-            lang={teacher.preferredVoice}
-            isSubmitting={isSubmitting}
-            autoSendOnStop={
-              activeMode === "live-scenario" && liveAutoSendOnStop
-            }
-            onRecordingStart={() => {
-              if (
-                activeMode === "live-scenario" &&
-                !liveTimerRunning &&
-                !liveSessionEnded &&
-                liveRemainingSeconds > 0
-              ) {
-                setLiveTimerRunning(true);
+          {/* Voice Interface: Hands-Free Live Call in Live Scenario mode OR Push-to-Talk Voice Recorder */}
+          {activeMode === "live-scenario" && liveAutoSendOnStop ? (
+            <HandsFreeCallPanel
+              lang={teacher.preferredVoice}
+              isBeginnerMode={isBeginnerMode}
+              sessionEnded={liveSessionEnded}
+              openingMessage={
+                messages[0]?.role === "ai"
+                  ? {
+                      text: messages[0].text,
+                      suggestedSpeed:
+                        messages[0].suggestedSpeed ?? (isBeginnerMode ? 0.75 : 0.92),
+                    }
+                  : null
               }
-            }}
-            quickStarterPhrase={quickStarterPhrase}
-            onSubmitTurn={(payload) => void handleSubmitTurn(payload)}
-          />
+              aiRoleLabel={liveScenarioMeta.aiRole}
+              autoStartSignal={liveCallAutoStartSignal}
+              quickStarterPhrase={quickStarterPhrase}
+              onCallActiveChange={(active) => {
+                if (active && !liveSessionEnded && liveRemainingSeconds > 0) {
+                  setLiveTimerRunning(true);
+                } else if (!active) {
+                  setLiveTimerRunning(false);
+                }
+              }}
+              onEndSession={() => {
+                setLiveTimerRunning(false);
+                if (liveSessionStats.turns > 0) {
+                  setLiveSessionEnded(true);
+                }
+              }}
+              onSubmitTurn={(payload) =>
+                handleSubmitTurn(payload, { skipAutoSpeak: true })
+              }
+            />
+          ) : (
+            <VoiceRecorderPanel
+              lang={teacher.preferredVoice}
+              isSubmitting={isSubmitting}
+              autoSendOnStop={false}
+              onRecordingStart={() => {
+                if (
+                  activeMode === "live-scenario" &&
+                  !liveTimerRunning &&
+                  !liveSessionEnded &&
+                  liveRemainingSeconds > 0
+                ) {
+                  setLiveTimerRunning(true);
+                }
+              }}
+              quickStarterPhrase={quickStarterPhrase}
+              onSubmitTurn={(payload) => void handleSubmitTurn(payload)}
+            />
+          )}
 
           {/* Detailed AI Feedback + 3-Level Suggestions + Honest Pronunciation Metrics */}
           {selectedFeedback ? (

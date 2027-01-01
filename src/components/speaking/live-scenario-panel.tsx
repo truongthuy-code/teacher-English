@@ -508,14 +508,14 @@ export function LiveScenarioPanel({
         </div>
       </div>
 
-      {/* Live Auto-Send Toggle */}
+      {/* Hands-Free Live Voice Call Toggle */}
       <div className="flex items-center justify-between gap-2 rounded-lg border border-blue-100 bg-white px-2.5 py-2">
         <div>
           <p className="text-[11px] font-semibold text-slate-800">
-            Tự gửi ngay khi dừng nói
+            Gọi thoại rảnh tay (Liên tục)
           </p>
           <p className="text-[10px] text-slate-500">
-            Đàm thoại trực tiếp không cần bấm nút Gửi
+            Nói chuyện trực tiếp không cần bấm Micro từng lượt
           </p>
         </div>
         <Switch checked={autoSendOnStop} onCheckedChange={onToggleAutoSend} />
@@ -532,7 +532,9 @@ export function LiveScenarioPanel({
         }
       >
         <Sparkles className="h-3.5 w-3.5" />
-        Bắt đầu phiên giao tiếp ({durationMinutes} phút)
+        {autoSendOnStop
+          ? `Gọi thoại trực tiếp ngay (${durationMinutes} phút)`
+          : `Bắt đầu phiên giao tiếp (${durationMinutes} phút)`}
       </Button>
     </div>
   );
