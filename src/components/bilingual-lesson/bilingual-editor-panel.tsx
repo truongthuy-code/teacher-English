@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlignJustify,
   ArrowDown,
@@ -12,6 +13,7 @@ import {
   Edit3,
   Loader2,
   MessageSquareQuote,
+  Mic,
   Plus,
   Printer,
   RefreshCw,
@@ -383,6 +385,16 @@ export function BilingualEditorPanel({
             </div>
 
             <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button asChild size="sm" variant="secondary">
+                <Link
+                  href={`/speaking?mode=teaching-practice&bilingualPlan=${encodeURIComponent(
+                    plan.id
+                  )}`}
+                >
+                  <Mic className="h-4 w-4" />
+                  Tập giảng với AI
+                </Link>
+              </Button>
               <Button
                 type="button"
                 variant="outline"

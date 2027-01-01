@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlignJustify,
   BookOpen,
@@ -12,6 +13,7 @@ import {
   Info,
   Languages,
   Loader2,
+  Mic,
   Sparkles,
   Trash2,
   Upload,
@@ -1076,16 +1078,33 @@ export function BilingualLessonPlansView({
                       </p>
                     </button>
 
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-slate-400 hover:text-red-600"
-                      onClick={() => void handleDeleteSavedPlan(plan.id)}
-                      aria-label={`Xóa giáo án song ngữ ${plan.titleVi}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        asChild
+                        variant="outline"
+                        size="sm"
+                        className="h-8 px-2.5 text-xs text-blue-700 hover:bg-blue-50"
+                      >
+                        <Link
+                          href={`/speaking?mode=teaching-practice&bilingualPlan=${encodeURIComponent(
+                            plan.id
+                          )}`}
+                        >
+                          <Mic className="h-3.5 w-3.5" />
+                          Tập giảng
+                        </Link>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-slate-400 hover:text-red-600"
+                        onClick={() => void handleDeleteSavedPlan(plan.id)}
+                        aria-label={`Xóa giáo án song ngữ ${plan.titleVi}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                 );
               })}

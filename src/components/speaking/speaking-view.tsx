@@ -1,13 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   BookOpen,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Coffee,
+  Eye,
+  EyeOff,
   GraduationCap,
   History,
   Info,
+  Languages,
   MessageCircle,
   Mic,
   Plus,
@@ -36,9 +42,14 @@ import { Input } from "@/components/ui/input";
 import { ErrorBanner } from "@/components/ui/state-banner";
 import { Switch } from "@/components/ui/switch";
 import type { SafeAiRuntimeInfo } from "@/lib/ai/config";
+import {
+  parseBilingualContentSegments,
+  splitCellLines,
+} from "@/lib/ai/bilingual-lesson/table-parser";
 import { cn, LEARNING_LEVELS } from "@/lib/utils";
 import { audioService } from "@/services/audio/audio-service";
 import type {
+  BilingualLessonPlanRecord,
   SpeakingDifficulty,
   SpeakingMessageItem,
   SpeakingModeId,
@@ -47,12 +58,15 @@ import type {
   TeachingScenarioType,
 } from "@/types";
 
+const BILINGUAL_PLANS_STORAGE_KEY = "teacher_english_ai_bilingual_plans_v1";
+
 interface SpeakingViewProps {
   prompts: SpeakingPrompt[];
   aiRuntime: SafeAiRuntimeInfo;
   initialPromptId?: string;
   initialMode?: SpeakingModeId;
   initialLessonId?: string;
+  initialBilingualPlanId?: string;
 }
 
 const SPEAKING_MODES: {
@@ -299,6 +313,7 @@ export function SpeakingView({
   initialPromptId,
   initialMode = "classroom-english",
   initialLessonId,
+  initialBilingualPlanId,
 }: SpeakingViewProps) {
   const { teacher, subjects, lessons, speakingSessions, saveSpeakingSession } =
     useDemoStore();
@@ -308,6 +323,21 @@ export function SpeakingView({
     mapTeacherLevelToDifficulty(teacher.englishStartLevel)
   );
   const [autoSpeakAi, setAutoSpeakAi] = useState(true);
+
+  // Saved Bilingual Lesson Plans for Teaching Practice
+  const [savedBilingualPlans, setSavedBilingualPlans] = useState<
+    BilingualLessonPlanRecord[]
+  >([]);
+  const [loadingBilingualPlans, setLoadingBilingualPlans] = useState(true);
+  const [teachingSource, setTeachingSource] = useState<
+    "lesson" | "bilingual-plan"
+  >(initialBilingualPlanId ? "bilingual-plan" : "lesson");
+  const [selectedBilingualPlanId, setSelectedBilingualPlanId] =
+    useState<string>(initialBilingualPlanId ?? "");
+  const [selectedBilingualBlockIdx, setSelectedBilingualBlockIdx] =
+    useState<number>(0);
+  const [showBilingualReference, setShowBilingualReference] =
+    useState<boolean>(true);
 
   // Selected context (Subject, Lesson, Prompt, Topic, Teaching Practice config)
   const defaultLesson =
@@ -370,10 +400,117 @@ export function SpeakingView({
     [prompts, selectedPromptId]
   );
 
+  // Load saved bilingual lesson plans (localStorage + Supabase API)
+  useEffect(() => {
+    let cancelled = false;
+    const loadPlans = async () => {
+      let localList: BilingualLessonPlanRecord[] = [];
+      try {
+        const raw = window.localStorage.getItem(BILINGUAL_PLANS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as BilingualLessonPlanRecord[];
+          if (Array.isArray(parsed)) localList = parsed;
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+
+      let combined = localList;
+      try {
+        const res = await fetch("/api/bilingual-lesson-plans");
+        if (res.ok) {
+          const json = (await res.json()) as {
+            ok?: boolean;
+            mode?: string;
+            plans?: BilingualLessonPlanRecord[];
+          };
+          if (json.ok && Array.isArray(json.plans) && json.plans.length > 0) {
+            const byId = new Map<string, BilingualLessonPlanRecord>();
+            for (const p of json.plans) byId.set(p.id, p);
+            for (const p of localList) {
+              if (!byId.has(p.id)) byId.set(p.id, p);
+            }
+            combined = Array.from(byId.values()).sort((a, b) =>
+              b.updatedAt.localeCompare(a.updatedAt)
+            );
+          }
+        }
+      } catch {
+        // Fallback cleanly to local plans
+      }
+
+      if (!cancelled) {
+        setSavedBilingualPlans(combined);
+        if (combined.length > 0) {
+          setSelectedBilingualPlanId((prev) => {
+            if (prev && combined.some((p) => p.id === prev)) return prev;
+            return combined[0].id;
+          });
+        }
+        setLoadingBilingualPlans(false);
+      }
+    };
+    void loadPlans();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedBilingualPlan = useMemo(
+    () =>
+      savedBilingualPlans.find((p) => p.id === selectedBilingualPlanId) ??
+      savedBilingualPlans[0] ??
+      null,
+    [savedBilingualPlans, selectedBilingualPlanId]
+  );
+
+  const activeBilingualBlock = useMemo(() => {
+    if (!selectedBilingualPlan || selectedBilingualPlan.blocks.length === 0) {
+      return null;
+    }
+    const safeIdx = Math.min(
+      Math.max(0, selectedBilingualBlockIdx),
+      selectedBilingualPlan.blocks.length - 1
+    );
+    return selectedBilingualPlan.blocks[safeIdx];
+  }, [selectedBilingualPlan, selectedBilingualBlockIdx]);
+
+  const isUsingBilingualPlan =
+    activeMode === "teaching-practice" &&
+    teachingSource === "bilingual-plan" &&
+    Boolean(selectedBilingualPlan && activeBilingualBlock);
+
   const computedTeachingTask = useMemo(() => {
     const scenarioObj =
       TEACHING_SCENARIOS.find((s) => s.id === teachingScenario) ??
       TEACHING_SCENARIOS[0];
+
+    if (isUsingBilingualPlan && selectedBilingualPlan && activeBilingualBlock) {
+      const sectionLabel =
+        activeBilingualBlock.sectionTitleEn ||
+        activeBilingualBlock.sectionTitleVi;
+      const planTitle =
+        selectedBilingualPlan.titleEn || selectedBilingualPlan.titleVi;
+      const subjectLabel =
+        selectedBilingualPlan.subjectName ||
+        activeSubject?.englishName ||
+        "your subject";
+
+      if (teachingScenario === "explain-concept") {
+        return `Deliver and explain the section "${sectionLabel}" from your bilingual lesson plan "${planTitle}" in clear classroom English.`;
+      }
+      if (teachingScenario === "introduce-lesson") {
+        return `Greet your class and introduce "${sectionLabel}" from your ${subjectLabel} lesson plan "${planTitle}" in 2–3 clear sentences.`;
+      }
+      if (teachingScenario === "guide-practice") {
+        return `Give clear step-by-step instructions to students for "${sectionLabel}" in your bilingual lesson plan "${planTitle}".`;
+      }
+      if (teachingScenario === "classroom-qa") {
+        return `A student asks for clarification about "${sectionLabel}" in "${planTitle}". Answer warmly and clearly in English using the lesson plan content.`;
+      }
+      return `Summarize the key takeaways from "${sectionLabel}" in your bilingual lesson plan "${planTitle}" for your class.`;
+    }
+
     if (
       activeLesson?.id === "lesson-inf11-os-01" &&
       teachingScenario === "explain-concept"
@@ -384,7 +521,14 @@ export function SpeakingView({
       activeLesson?.englishTitle || activeLesson?.title || "this lesson",
       activeSubject?.englishName || activeSubject?.name || "subject"
     );
-  }, [teachingScenario, activeLesson, activeSubject]);
+  }, [
+    teachingScenario,
+    activeLesson,
+    activeSubject,
+    isUsingBilingualPlan,
+    selectedBilingualPlan,
+    activeBilingualBlock,
+  ]);
 
   const activeTopic = useMemo(() => {
     if (activeMode === "everyday-conversation") return everydayTopic;
@@ -392,6 +536,9 @@ export function SpeakingView({
       return freeTopic.trim() || FREE_TOPICS[0];
     if (activeMode === "practice-sentences")
       return activePrompt?.title ?? "Practice Sentences";
+    if (isUsingBilingualPlan && selectedBilingualPlan && activeBilingualBlock) {
+      return `${selectedBilingualPlan.titleVi} — ${activeBilingualBlock.sectionTitleVi}`;
+    }
     return activeLesson?.title ?? activeSubject?.name ?? "Classroom English";
   }, [
     activeMode,
@@ -400,6 +547,9 @@ export function SpeakingView({
     activePrompt,
     activeLesson,
     activeSubject,
+    isUsingBilingualPlan,
+    selectedBilingualPlan,
+    activeBilingualBlock,
   ]);
 
   // Initialize a fresh conversation cleanly whenever mode / prompt / core context changes
@@ -434,6 +584,9 @@ export function SpeakingView({
     lessonId,
     teachingScenario,
     everydayTopic,
+    teachingSource,
+    selectedBilingualPlanId,
+    selectedBilingualBlockIdx,
   ]);
 
   // Countdown timer for Teaching Practice
@@ -474,6 +627,18 @@ export function SpeakingView({
     setMessages(nextHistory);
 
     try {
+      const bilingualKeywords =
+        isUsingBilingualPlan && selectedBilingualPlan && activeBilingualBlock
+          ? Array.from(
+              new Set([
+                ...activeBilingualBlock.keyTerms.map((t) => t.termEn),
+                ...selectedBilingualPlan.glossary
+                  .slice(0, 8)
+                  .map((g) => g.termEn),
+              ])
+            ).slice(0, 15)
+          : (activeLesson?.keywords ?? []);
+
       const res = await fetch("/api/speaking/respond", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -481,11 +646,39 @@ export function SpeakingView({
           mode: activeMode,
           difficulty,
           topic: activeTopic,
-          subjectName: activeSubject?.name,
-          lessonTitle: activeLesson?.title,
-          lessonKeywords: activeLesson?.keywords ?? [],
+          subjectName: isUsingBilingualPlan
+            ? selectedBilingualPlan?.subjectName || activeSubject?.name
+            : activeSubject?.name,
+          lessonTitle: isUsingBilingualPlan
+            ? selectedBilingualPlan?.titleVi
+            : activeLesson?.title,
+          lessonKeywords: bilingualKeywords,
           teachingTask:
             activeMode === "teaching-practice" ? computedTeachingTask : undefined,
+          bilingualPlanTitle:
+            isUsingBilingualPlan && selectedBilingualPlan
+              ? `${selectedBilingualPlan.titleVi}${
+                  selectedBilingualPlan.titleEn
+                    ? ` (${selectedBilingualPlan.titleEn})`
+                    : ""
+                }`
+              : undefined,
+          bilingualSectionTitle:
+            isUsingBilingualPlan && activeBilingualBlock
+              ? `${activeBilingualBlock.sectionTitleVi} | ${activeBilingualBlock.sectionTitleEn}`
+              : undefined,
+          bilingualReferenceVi:
+            isUsingBilingualPlan && activeBilingualBlock
+              ? activeBilingualBlock.vietnamese.slice(0, 3000)
+              : undefined,
+          bilingualReferenceEn:
+            isUsingBilingualPlan && activeBilingualBlock
+              ? activeBilingualBlock.english.slice(0, 3000)
+              : undefined,
+          bilingualClassroomCues:
+            isUsingBilingualPlan && activeBilingualBlock
+              ? activeBilingualBlock.classroomCues.slice(0, 6)
+              : undefined,
           targetSentence:
             activeMode === "practice-sentences"
               ? activePrompt?.sampleAnswerEnglish
@@ -609,13 +802,29 @@ export function SpeakingView({
       return "Today we are going to learn about operating systems.";
     }
     if (activeMode === "teaching-practice") {
+      if (isUsingBilingualPlan && activeBilingualBlock) {
+        if (activeBilingualBlock.classroomCues[0]) {
+          return activeBilingualBlock.classroomCues[0];
+        }
+        const firstLine = activeBilingualBlock.english
+          .replace(/\|/g, " ")
+          .replace(/<br\s*\/?>/gi, " ")
+          .split("\n")
+          .map((l) => l.trim())
+          .find((l) => l.length >= 12);
+        if (firstLine) {
+          return firstLine.length > 140
+            ? `${firstLine.slice(0, 137).trim()}...`
+            : firstLine;
+        }
+      }
       return "An operating system connects the user with computer hardware and helps run applications.";
     }
     if (activeMode === "everyday-conversation") {
       return "Good morning! I am fine, thank you. Today I teach Informatics.";
     }
     return undefined;
-  }, [activeMode, activePrompt]);
+  }, [activeMode, activePrompt, isUsingBilingualPlan, activeBilingualBlock]);
 
   const activeModeMeta =
     SPEAKING_MODES.find((m) => m.id === activeMode) ?? SPEAKING_MODES[0];
@@ -746,10 +955,173 @@ export function SpeakingView({
                 ) : null}
               </div>
 
+              {/* Teaching Practice Source Selector: Saved Bilingual Lesson Plans vs Sample Lessons */}
+              {activeMode === "teaching-practice" ? (
+                <div className="space-y-2 rounded-xl border border-blue-100 bg-blue-50/40 p-2.5">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wide text-blue-800">
+                    Nguồn nội dung tập giảng
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 rounded-lg bg-white p-1 shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => setTeachingSource("bilingual-plan")}
+                      className={cn(
+                        "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                        teachingSource === "bilingual-plan"
+                          ? "bg-blue-600 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      )}
+                    >
+                      <Languages className="h-3 w-3 shrink-0" />
+                      <span className="truncate">
+                        Giáo án song ngữ ({savedBilingualPlans.length})
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTeachingSource("lesson")}
+                      className={cn(
+                        "flex items-center justify-center gap-1 rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors",
+                        teachingSource === "lesson"
+                          ? "bg-blue-600 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      )}
+                    >
+                      <BookOpen className="h-3 w-3 shrink-0" />
+                      <span className="truncate">Bài học theo môn</span>
+                    </button>
+                  </div>
+
+                  {teachingSource === "bilingual-plan" ? (
+                    loadingBilingualPlans ? (
+                      <p className="py-1 text-xs text-slate-500">
+                        Đang tải danh sách giáo án song ngữ đã lưu...
+                      </p>
+                    ) : savedBilingualPlans.length === 0 ? (
+                      <div className="space-y-2 rounded-lg border border-dashed border-blue-200 bg-white p-2.5 text-xs text-slate-600">
+                        <p>
+                          Bạn chưa có giáo án song ngữ nào được lưu. Hãy tải giáo án lên và chuyển song ngữ trước để luyện giảng theo đúng bài dạy của bạn.
+                        </p>
+                        <Button asChild size="sm" variant="outline" className="h-8 w-full text-xs">
+                          <Link href="/bilingual-lesson-plans">
+                            <Languages className="h-3.5 w-3.5 text-blue-600" />
+                            Mở trang Giáo án song ngữ
+                          </Link>
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="speaking-bilingual-plan"
+                            className="text-xs font-medium text-slate-700"
+                          >
+                            Chọn giáo án song ngữ đã lưu
+                          </label>
+                          <select
+                            id="speaking-bilingual-plan"
+                            value={selectedBilingualPlan?.id ?? ""}
+                            onChange={(e) => {
+                              setSelectedBilingualPlanId(e.target.value);
+                              setSelectedBilingualBlockIdx(0);
+                            }}
+                            className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900"
+                          >
+                            {savedBilingualPlans.map((plan) => (
+                              <option key={plan.id} value={plan.id}>
+                                [{plan.sourceFileType}] {plan.titleVi} ({plan.blocks.length} mục)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {selectedBilingualPlan &&
+                        selectedBilingualPlan.blocks.length > 0 ? (
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="speaking-bilingual-section"
+                              className="text-xs font-medium text-slate-700"
+                            >
+                              Chọn mục / hoạt động để tập giảng (
+                              {Math.min(
+                                selectedBilingualBlockIdx + 1,
+                                selectedBilingualPlan.blocks.length
+                              )}
+                              /{selectedBilingualPlan.blocks.length})
+                            </label>
+                            <select
+                              id="speaking-bilingual-section"
+                              value={String(
+                                Math.min(
+                                  selectedBilingualBlockIdx,
+                                  selectedBilingualPlan.blocks.length - 1
+                                )
+                              )}
+                              onChange={(e) =>
+                                setSelectedBilingualBlockIdx(
+                                  Number(e.target.value)
+                                )
+                              }
+                              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900"
+                            >
+                              {selectedBilingualPlan.blocks.map((blk, idx) => (
+                                <option key={blk.id} value={String(idx)}>
+                                  {idx + 1}. {blk.sectionTitleVi}
+                                </option>
+                              ))}
+                            </select>
+
+                            <div className="flex items-center gap-1.5 pt-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 flex-1 bg-white text-[11px]"
+                                disabled={selectedBilingualBlockIdx <= 0}
+                                onClick={() =>
+                                  setSelectedBilingualBlockIdx((prev) =>
+                                    Math.max(0, prev - 1)
+                                  )
+                                }
+                              >
+                                <ChevronLeft className="h-3.5 w-3.5" />
+                                Mục trước
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 flex-1 bg-white text-[11px]"
+                                disabled={
+                                  selectedBilingualBlockIdx >=
+                                  selectedBilingualPlan.blocks.length - 1
+                                }
+                                onClick={() =>
+                                  setSelectedBilingualBlockIdx((prev) =>
+                                    Math.min(
+                                      selectedBilingualPlan.blocks.length - 1,
+                                      prev + 1
+                                    )
+                                  )
+                                }
+                              >
+                                Mục tiếp
+                                <ChevronRight className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  ) : null}
+                </div>
+              ) : null}
+
               {/* Subject / Lesson / Mode-specific controls */}
               {(activeMode === "classroom-english" ||
                 activeMode === "subject-conversation" ||
-                activeMode === "teaching-practice") ? (
+                (activeMode === "teaching-practice" &&
+                  teachingSource === "lesson")) ? (
                 <>
                   <div className="space-y-1">
                     <label
@@ -1125,14 +1497,30 @@ export function SpeakingView({
 
           {activeMode === "teaching-practice" ? (
             <Card className="border-blue-200/80 bg-gradient-to-br from-blue-50/70 via-white to-white">
-              <CardContent className="space-y-2.5 p-4 sm:p-5">
+              <CardContent className="space-y-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge variant="core">
-                    <Sparkles className="mr-1 h-3 w-3" />
-                    Nhiệm vụ tập giảng (AI Task)
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="core">
+                      <Sparkles className="mr-1 h-3 w-3" />
+                      Nhiệm vụ tập giảng (AI Task)
+                    </Badge>
+                    {isUsingBilingualPlan && selectedBilingualPlan ? (
+                      <Badge variant="outline" className="bg-white text-blue-700">
+                        <Languages className="mr-1 h-3 w-3" />
+                        Giáo án song ngữ • Mục{" "}
+                        {Math.min(
+                          selectedBilingualBlockIdx + 1,
+                          selectedBilingualPlan.blocks.length
+                        )}
+                        /{selectedBilingualPlan.blocks.length}
+                      </Badge>
+                    ) : null}
+                  </div>
                   <span className="text-xs font-medium text-slate-500">
-                    {activeSubject?.name} • {practiceMinutes} phút
+                    {isUsingBilingualPlan
+                      ? selectedBilingualPlan?.subjectName || activeSubject?.name
+                      : activeSubject?.name}{" "}
+                    • {practiceMinutes} phút
                   </span>
                 </div>
                 <p className="text-base font-bold text-slate-900 sm:text-lg">
@@ -1153,6 +1541,26 @@ export function SpeakingView({
                     <Volume2 className="h-3.5 w-3.5 text-blue-600" />
                     Nghe nhiệm vụ
                   </Button>
+                  {isUsingBilingualPlan && activeBilingualBlock ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="bg-white"
+                      onClick={() =>
+                        setShowBilingualReference((prev) => !prev)
+                      }
+                    >
+                      {showBilingualReference ? (
+                        <EyeOff className="h-3.5 w-3.5 text-slate-600" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5 text-blue-600" />
+                      )}
+                      {showBilingualReference
+                        ? "Ẩn nội dung giáo án (Tập nói tự nhớ)"
+                        : "Hiện nội dung song ngữ để tham khảo"}
+                    </Button>
+                  ) : null}
                   <Button
                     type="button"
                     size="sm"
@@ -1163,6 +1571,211 @@ export function SpeakingView({
                     Làm mới phiên tập giảng
                   </Button>
                 </div>
+
+                {/* Collapsible Bilingual Section Reference Panel */}
+                {isUsingBilingualPlan &&
+                activeBilingualBlock &&
+                showBilingualReference ? (
+                  <div className="mt-2 space-y-3 rounded-xl border border-blue-200/80 bg-white p-3.5 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900">
+                          {activeBilingualBlock.sectionTitleVi}
+                        </p>
+                        <p className="text-xs font-medium text-blue-700">
+                          {activeBilingualBlock.sectionTitleEn}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          className="h-7 px-2.5 text-[11px]"
+                          onClick={() =>
+                            audioService.playNormal(
+                              activeBilingualBlock.english
+                                .replace(/\|/g, " ")
+                                .replace(/<br\s*\/?>/gi, ". "),
+                              { lang: teacher.preferredVoice }
+                            )
+                          }
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                          Nghe mẫu mục này
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2.5 text-[11px]"
+                          onClick={() =>
+                            audioService.playSlow(
+                              activeBilingualBlock.english
+                                .replace(/\|/g, " ")
+                                .replace(/<br\s*\/?>/gi, ". "),
+                              { lang: teacher.preferredVoice }
+                            )
+                          }
+                        >
+                          <Turtle className="h-3.5 w-3.5 text-blue-600" />
+                          Chậm (0.7x)
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid max-h-60 gap-3 overflow-y-auto pr-1 text-xs md:grid-cols-2">
+                      <div className="space-y-1.5 rounded-lg bg-slate-50 p-2.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                          Nội dung Tiếng Việt (Giáo án gốc)
+                        </p>
+                        {parseBilingualContentSegments(
+                          activeBilingualBlock.vietnamese
+                        ).map((seg, sIdx) =>
+                          seg.type === "table" ? (
+                            <div
+                              key={sIdx}
+                              className="overflow-x-auto rounded border border-slate-200 bg-white"
+                            >
+                              <table className="w-full border-collapse text-[11px]">
+                                <tbody>
+                                  {seg.rows.map((row, rIdx) => (
+                                    <tr
+                                      key={rIdx}
+                                      className={
+                                        rIdx === 0
+                                          ? "bg-slate-100 font-semibold"
+                                          : ""
+                                      }
+                                    >
+                                      {row.map((cell, cIdx) => (
+                                        <td
+                                          key={cIdx}
+                                          className="border border-slate-200 px-1.5 py-1 align-top"
+                                        >
+                                          {splitCellLines(cell).join(" • ")}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p
+                              key={sIdx}
+                              className="whitespace-pre-wrap leading-relaxed text-slate-700"
+                            >
+                              {seg.text}
+                            </p>
+                          )
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 rounded-lg bg-blue-50/50 p-2.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-blue-700">
+                          Nội dung Tiếng Anh (Bản song ngữ để tập giảng)
+                        </p>
+                        {parseBilingualContentSegments(
+                          activeBilingualBlock.english
+                        ).map((seg, sIdx) =>
+                          seg.type === "table" ? (
+                            <div
+                              key={sIdx}
+                              className="overflow-x-auto rounded border border-blue-200 bg-white"
+                            >
+                              <table className="w-full border-collapse text-[11px]">
+                                <tbody>
+                                  {seg.rows.map((row, rIdx) => (
+                                    <tr
+                                      key={rIdx}
+                                      className={
+                                        rIdx === 0
+                                          ? "bg-blue-100/70 font-semibold text-blue-950"
+                                          : ""
+                                      }
+                                    >
+                                      {row.map((cell, cIdx) => (
+                                        <td
+                                          key={cIdx}
+                                          className="border border-blue-200 px-1.5 py-1 align-top"
+                                        >
+                                          {splitCellLines(cell).join(" • ")}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : (
+                            <p
+                              key={sIdx}
+                              className="whitespace-pre-wrap leading-relaxed text-slate-900"
+                            >
+                              {seg.text}
+                            </p>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {activeBilingualBlock.classroomCues.length > 0 ? (
+                      <div className="rounded-lg border border-indigo-100 bg-indigo-50/50 p-2.5">
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                          Câu gợi ý nói trên lớp cho mục này (bấm để nghe mẫu)
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {activeBilingualBlock.classroomCues.map(
+                            (cue, cIdx) => (
+                              <button
+                                key={cIdx}
+                                type="button"
+                                onClick={() =>
+                                  audioService.playNormal(cue, {
+                                    lang: teacher.preferredVoice,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-left text-[11px] italic text-indigo-900 hover:bg-indigo-50"
+                              >
+                                <Volume2 className="h-3 w-3 shrink-0 text-indigo-600" />
+                                &ldquo;{cue}&rdquo;
+                              </button>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    ) : null}
+
+                    {activeBilingualBlock.keyTerms.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-semibold text-slate-500">
+                          Thuật ngữ cần nhấn mạnh:
+                        </span>
+                        {activeBilingualBlock.keyTerms.map((term, tIdx) => (
+                          <button
+                            key={tIdx}
+                            type="button"
+                            onClick={() =>
+                              audioService.playNormal(term.termEn, {
+                                lang: teacher.preferredVoice,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700 hover:border-blue-300"
+                          >
+                            <strong className="text-blue-700">
+                              {term.termEn}
+                            </strong>
+                            {term.ipa ? (
+                              <span className="text-slate-400">{term.ipa}</span>
+                            ) : null}
+                            <span>= {term.termVi}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </CardContent>
             </Card>
           ) : null}

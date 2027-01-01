@@ -362,6 +362,27 @@ function buildThreeLevelSuggestions(
     };
   }
 
+  if (req.bilingualReferenceEn && req.bilingualReferenceEn.trim()) {
+    const firstCue = req.bilingualClassroomCues?.[0]?.trim();
+    const cleanRefSentences = req.bilingualReferenceEn
+      .replace(/\|/g, " ")
+      .replace(/<br\s*\/?>/gi, " ")
+      .replace(/\s+/g, " ")
+      .split(/(?<=[.!?])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 12);
+    const shortLead =
+      firstCue || cleanRefSentences[0] || fixedUserText || "Today let's explore this part of the lesson together.";
+    const naturalLead =
+      cleanRefSentences.slice(0, 2).join(" ") ||
+      `Now let's focus on ${req.bilingualSectionTitle || req.topic}: ${shortLead}`;
+    return {
+      simple: shortLead.length > 120 ? `${shortLead.slice(0, 117).trim()}...` : shortLead,
+      natural: naturalLead.length > 190 ? `${naturalLead.slice(0, 187).trim()}...` : naturalLead,
+      professional: `In this part of "${req.bilingualPlanTitle || req.lessonTitle || req.topic}", ${naturalLead.charAt(0).toLowerCase()}${naturalLead.slice(1)}`,
+    };
+  }
+
   const base = fixedUserText || "Today we learn a new topic together.";
   return {
     simple: base.length > 75 ? `${base.slice(0, 72).trim()}...` : base,
@@ -425,6 +446,17 @@ function buildContextualReply(
   }
 
   if (req.mode === "teaching-practice") {
+    if (req.bilingualSectionTitle) {
+      return {
+        aiReply: beginner
+          ? `Well done, teacher! You explained "${req.bilingualSectionTitle}" clearly. What question would you ask students next?`
+          : `Great delivery on "${req.bilingualSectionTitle}"! If a student asks for a quick example or clarification from this section of your lesson plan, how would you respond?`,
+        speakerLabel: "AI Teaching Coach",
+        vietnameseHelper: beginner
+          ? `Rất tốt thầy/cô! Bạn đã tập giảng mục "${req.bilingualSectionTitle}" rất rõ. Tiếp theo bạn sẽ đặt câu hỏi ngắn nào cho học sinh?`
+          : `Bạn đã bám sát mục "${req.bilingualSectionTitle}" trong giáo án song ngữ! Nếu học sinh hỏi thêm ví dụ hoặc chưa rõ một ý trong mục này, bạn sẽ giải thích lại bằng tiếng Anh thế nào?`,
+      };
+    }
     return {
       aiReply: beginner
         ? "Great job, teacher! Now, can you give one short example for your students?"

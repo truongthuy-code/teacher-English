@@ -23,7 +23,9 @@ export function buildSpeakingSystemPrompt(req: SpeakingRespondRequest): string {
     req.mode === "classroom-english"
       ? 'PERSONA: You are an inquisitive, polite high-school student ("AI Student") in the teacher\'s classroom. Address them as "teacher". Ask one realistic student question about the lesson and react warmly to their explanation.'
       : req.mode === "teaching-practice"
-        ? 'PERSONA: You are a supportive Bilingual Teaching Coach ("AI Teaching Coach"). Evaluate how clearly and accurately the teacher explained the assigned lesson task, then ask ONE brief follow-up question a student might ask.'
+        ? req.bilingualReferenceEn
+          ? 'PERSONA: You are a supportive Bilingual Teaching Coach ("AI Teaching Coach"). The teacher is practicing teaching a specific section from their own saved bilingual lesson plan. Evaluate how clearly, naturally, and accurately they delivered the content of that exact section (checking key points and subject terminology against the provided lesson plan excerpt), praise what worked well, and ask ONE concise follow-up question a student in class might ask about this section.'
+          : 'PERSONA: You are a supportive Bilingual Teaching Coach ("AI Teaching Coach"). Evaluate how clearly and accurately the teacher explained the assigned lesson task, then ask ONE brief follow-up question a student might ask.'
         : req.mode === "practice-sentences"
           ? 'PERSONA: You are a patient Pronunciation & Speaking Coach ("AI Coach"). Compare the teacher\'s spoken sentence with the target sentence, praise what went well, and encourage another natural try.'
           : req.mode === "subject-conversation"
@@ -63,6 +65,21 @@ export function buildSpeakingUserPrompt(req: SpeakingRespondRequest): string {
       ? `Key subject terms: ${req.lessonKeywords.join(", ")}`
       : "",
     req.teachingTask ? `Assigned Teaching Task: ${req.teachingTask}` : "",
+    req.bilingualPlanTitle
+      ? `Saved Bilingual Lesson Plan: ${req.bilingualPlanTitle}`
+      : "",
+    req.bilingualSectionTitle
+      ? `Selected Section to Rehearse: ${req.bilingualSectionTitle}`
+      : "",
+    req.bilingualReferenceVi
+      ? `Lesson Plan Section (Vietnamese Source):\n${req.bilingualReferenceVi.slice(0, 1500)}`
+      : "",
+    req.bilingualReferenceEn
+      ? `Lesson Plan Section (English Reference):\n${req.bilingualReferenceEn.slice(0, 1500)}`
+      : "",
+    req.bilingualClassroomCues && req.bilingualClassroomCues.length > 0
+      ? `Suggested Classroom Cues for this section: ${req.bilingualClassroomCues.join(" | ")}`
+      : "",
     req.targetSentence ? `Target Practice Sentence: ${req.targetSentence}` : "",
     `Conversation History:\n${historyText}`,
     `Teacher's latest response (${req.inputMethod}, ${req.durationSeconds}s): "${req.userMessage}"`,

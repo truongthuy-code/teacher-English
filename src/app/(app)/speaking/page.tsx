@@ -22,6 +22,7 @@ interface SpeakingPageProps {
     prompt?: string;
     mode?: string;
     lesson?: string;
+    bilingualPlan?: string;
   }>;
 }
 
@@ -34,9 +35,11 @@ export default async function SpeakingPage({
 
   const initialMode = VALID_MODES.includes(resolved.mode as SpeakingModeId)
     ? (resolved.mode as SpeakingModeId)
-    : resolved.prompt
-      ? "practice-sentences"
-      : "classroom-english";
+    : resolved.bilingualPlan
+      ? "teaching-practice"
+      : resolved.prompt
+        ? "practice-sentences"
+        : "classroom-english";
 
   return (
     <SpeakingView
@@ -45,6 +48,7 @@ export default async function SpeakingPage({
       initialPromptId={resolved.prompt}
       initialMode={initialMode}
       initialLessonId={resolved.lesson}
+      initialBilingualPlanId={resolved.bilingualPlan}
     />
   );
 }
