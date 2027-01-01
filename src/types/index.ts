@@ -869,7 +869,8 @@ export type AiUsageFeature =
   | "lesson_generator"
   | "speaking"
   | "teaching_script"
-  | "teaching_coach";
+  | "teaching_coach"
+  | "bilingual_lesson_plan";
 
 export type AiUsageStatus = "success" | "failed" | "rate_limited";
 
@@ -914,4 +915,73 @@ export interface AdminUserSummary {
     aiGenerationsCount: number;
     learnedSentencesCount: number;
   };
+}
+
+// =============================================================================
+// Bilingual Lesson Plan Converter Types (Giáo án song ngữ)
+// =============================================================================
+
+export type BilingualLayoutMode = "two_column" | "interleaved";
+
+export type BilingualEnglishLevel = "basic" | "natural" | "academic";
+
+export type BilingualBlockType =
+  | "heading"
+  | "paragraph"
+  | "bullet_list"
+  | "activity"
+  | "table"
+  | "slide";
+
+export interface BilingualBlockTerm {
+  termEn: string;
+  termVi: string;
+  ipa?: string;
+}
+
+export interface BilingualBlockItem {
+  id: string;
+  sectionKey: string;
+  sectionTitleVi: string;
+  sectionTitleEn: string;
+  blockType: BilingualBlockType;
+  vietnamese: string;
+  english: string;
+  classroomCues: string[];
+  keyTerms: BilingualBlockTerm[];
+  orderIndex: number;
+}
+
+export interface BilingualGlossaryItem {
+  id: string;
+  termEn: string;
+  termVi: string;
+  ipa: string;
+  wordType: string;
+  usageExample: string;
+}
+
+export interface BilingualLessonPlanRecord {
+  id: string;
+  titleVi: string;
+  titleEn: string;
+  subjectId: string;
+  subjectName: string;
+  gradeLevel: string;
+  lessonId?: string;
+  lessonTitle?: string;
+  documentId?: string;
+  sourceFileName: string;
+  sourceFileType: DocumentFileType | "TEXT";
+  layoutMode: BilingualLayoutMode;
+  englishLevel: BilingualEnglishLevel;
+  includeGlossary: boolean;
+  includeClassroomCues: boolean;
+  blocks: BilingualBlockItem[];
+  glossary: BilingualGlossaryItem[];
+  runtimeMode: "ai" | "demo";
+  provider: string;
+  model: string;
+  createdAt: string;
+  updatedAt: string;
 }

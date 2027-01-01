@@ -14,6 +14,7 @@ const PROTECTED_PREFIXES = [
   "/speaking",
   "/teaching",
   "/teaching-assistant",
+  "/bilingual-lesson-plans",
   "/quizzes",
   "/progress",
   "/settings",

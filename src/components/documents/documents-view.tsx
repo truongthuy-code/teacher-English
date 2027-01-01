@@ -7,6 +7,7 @@ import {
   Eye,
   FileImage,
   FileText,
+  Languages,
   Search,
   Sparkles,
   Trash2,
@@ -312,6 +313,17 @@ export function DocumentsView() {
                       >
                         <Eye className="h-3.5 w-3.5" />
                         Xem
+                      </Button>
+
+                      <Button asChild variant="outline" size="sm">
+                        <Link
+                          href={`/bilingual-lesson-plans?document=${doc.id}&subject=${doc.subjectId}${
+                            doc.lessonId ? `&lesson=${doc.lessonId}` : ""
+                          }`}
+                        >
+                          <Languages className="h-3.5 w-3.5 text-blue-600" />
+                          Giáo án song ngữ
+                        </Link>
                       </Button>
 
                       <Button asChild size="sm">

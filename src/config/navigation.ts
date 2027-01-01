@@ -6,6 +6,7 @@ import {
   FileText,
   GraduationCap,
   Home,
+  Languages,
   Layers,
   Mic,
   Presentation,
@@ -85,6 +86,14 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
     section: "practice",
   },
   {
+    id: "bilingual-lesson-plans",
+    label: "Giáo án song ngữ",
+    shortLabel: "Song ngữ",
+    href: "/bilingual-lesson-plans",
+    icon: Languages,
+    section: "practice",
+  },
+  {
     id: "flashcards",
     label: "Flashcards & Ôn tập",
     shortLabel: "Flashcards",
@@ -147,6 +156,10 @@ export const PAGE_TITLE_MAP: Record<string, { title: string; subtitle: string }>
   "/teaching-assistant": {
     title: "AI Teaching Script Generator",
     subtitle: "Chuyển giáo án thành kịch bản giảng dạy tiếng Anh 12 phần, Slide Mode & AI Teaching Coach",
+  },
+  "/bilingual-lesson-plans": {
+    title: "Giáo án song ngữ",
+    subtitle: "Tải lên giáo án Word, PowerPoint, PDF và chuyển sang giáo án song ngữ Việt – Anh chuẩn giảng dạy",
   },
   "/flashcards": {
     title: "Flashcards & Ôn tập SM-2",
