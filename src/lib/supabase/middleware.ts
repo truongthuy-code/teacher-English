@@ -23,7 +23,11 @@ const PROTECTED_PREFIXES = [
 
 const AUTH_PUBLIC_ROUTES = ["/login", "/register", "/forgot-password"];
 const ADMIN_PREFIX = "/admin";
-const SUSPENDED_ROUTE = "/account-suspended";
+
+// Strict Edge Middleware network budget so hung Supabase connections
+// (e.g., paused Supabase Free Tier project or transient network stall)
+// NEVER trigger Vercel's 504 MIDDLEWARE_INVOCATION_TIMEOUT.
+const EDGE_AUTH_TIMEOUT_MS = 4_500;
 
 function isProtectedRoute(pathname: string): boolean {
   return PROTECTED_PREFIXES.some(
@@ -41,8 +45,53 @@ function isAuthPublicRoute(pathname: string): boolean {
   );
 }
 
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") && cookie.name.includes("auth-token")
+    );
+}
+
+function createTimeoutFetch(timeoutMs: number): typeof fetch {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+    const externalSignal = init?.signal;
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+
+    try {
+      return await fetch(input, {
+        ...init,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+      externalSignal?.removeEventListener("abort", onExternalAbort);
+    }
+  };
+}
+
 export async function updateSession(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
+  const needsAuthGuard = isProtectedRoute(pathname) || isAdminRoute(pathname);
+  const isAuthPage = isAuthPublicRoute(pathname);
+
+  // Fast-path: Public pages (landing `/`, `/reset-password`, `/auth/callback`,
+  // `/account-suspended`, etc.) NEVER block on Edge Auth network calls.
+  if (!needsAuthGuard && !isAuthPage) {
+    return NextResponse.next();
+  }
+
   const { url, anonKey, configured } = getSupabaseConfig();
 
   // Safe Demo Mode (when Supabase credentials are not configured yet)
@@ -80,10 +129,32 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Real Supabase Auth Mode
+  // Real Supabase Auth Mode:
+  // Fast-path when NO Supabase auth cookie exists -> zero external network calls!
+  if (!hasSupabaseAuthCookie(request)) {
+    if (needsAuthGuard) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("next", `${pathname}${search}`);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
+  // Prevent any redirect loop when `/login` is showing an error banner (e.g. `supabase-timeout`)
+  if (isAuthPage && request.nextUrl.searchParams.has("error")) {
+    return NextResponse.next();
+  }
+
+  // Lightweight session verification & cookie refresh ONLY (no `profiles` DB queries in Edge).
+  // Governance checks (`onboarding_completed`, `role`, `account_status`) run in Node.js
+  // Server Layouts (`(app)/layout.tsx`, `(admin)/admin/layout.tsx`, `onboarding/page.tsx`).
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(url, anonKey, {
+    global: {
+      fetch: createTimeoutFetch(EDGE_AUTH_TIMEOUT_MS),
+    },
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -100,96 +171,35 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  let user: { id: string } | null = null;
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (!error && data.user) {
+      user = data.user;
+    }
+  } catch {
+    // Graceful timeout / network recovery — NEVER allow Vercel 504 MIDDLEWARE_INVOCATION_TIMEOUT.
+    if (needsAuthGuard) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("error", "supabase-timeout");
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
 
-  if (!user && (isProtectedRoute(pathname) || isAdminRoute(pathname))) {
+  if (!user && needsAuthGuard) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.searchParams.set("next", `${pathname}${search}`);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user) {
-    let onboardingCompleted = false;
-    let role = "teacher";
-    let accountStatus = "active";
-
-    const { data: fullProfile, error: fullProfileError } = await supabase
-      .from("profiles")
-      .select("onboarding_completed, role, account_status")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (fullProfileError) {
-      // Backward-compatible fallback if Migration 0009 (role/account_status) has not been run yet.
-      // Fail-closed for admin access (role stays "teacher") while keeping teacher login & onboarding working.
-      const { data: basicProfile } = await supabase
-        .from("profiles")
-        .select("onboarding_completed")
-        .eq("id", user.id)
-        .maybeSingle();
-      onboardingCompleted = Boolean(basicProfile?.onboarding_completed);
-    } else {
-      onboardingCompleted = Boolean(fullProfile?.onboarding_completed);
-      role = (fullProfile?.role ?? "teacher") as string;
-      accountStatus = (fullProfile?.account_status ?? "active") as string;
-    }
-
-    const isSuspended = accountStatus !== "active";
-
-    // Block suspended/disabled accounts from both teacher routes and admin routes
-    if (isSuspended) {
-      if (isProtectedRoute(pathname) || isAdminRoute(pathname)) {
-        const suspendedUrl = request.nextUrl.clone();
-        suspendedUrl.pathname = SUSPENDED_ROUTE;
-        suspendedUrl.search = "";
-        return NextResponse.redirect(suspendedUrl);
-      }
-      return supabaseResponse;
-    }
-
-    // Active accounts should not stay on the suspended page
-    if (pathname === SUSPENDED_ROUTE) {
-      const targetUrl = request.nextUrl.clone();
-      targetUrl.pathname = role === "super_admin" ? "/admin" : "/dashboard";
-      targetUrl.search = "";
-      return NextResponse.redirect(targetUrl);
-    }
-
-    // Strict Super Admin route guard (non-super_admin teachers cannot access /admin/*)
-    if (isAdminRoute(pathname)) {
-      if (role !== "super_admin") {
-        const fallbackUrl = request.nextUrl.clone();
-        fallbackUrl.pathname = "/dashboard";
-        fallbackUrl.search = "";
-        return NextResponse.redirect(fallbackUrl);
-      }
-      return supabaseResponse;
-    }
-
-    if (isAuthPublicRoute(pathname)) {
-      const targetUrl = request.nextUrl.clone();
-      if (role === "super_admin") {
-        targetUrl.pathname = "/admin";
-      } else {
-        targetUrl.pathname = onboardingCompleted ? "/dashboard" : "/onboarding";
-      }
-      targetUrl.search = "";
-      return NextResponse.redirect(targetUrl);
-    }
-
-    if (
-      isProtectedRoute(pathname) &&
-      !onboardingCompleted &&
-      !pathname.startsWith("/onboarding")
-    ) {
-      const onboardingUrl = request.nextUrl.clone();
-      onboardingUrl.pathname = "/onboarding";
-      onboardingUrl.search = "";
-      return NextResponse.redirect(onboardingUrl);
-    }
+  if (user && isAuthPage) {
+    const targetUrl = request.nextUrl.clone();
+    targetUrl.pathname = "/dashboard";
+    targetUrl.search = "";
+    return NextResponse.redirect(targetUrl);
   }
 
   return supabaseResponse;

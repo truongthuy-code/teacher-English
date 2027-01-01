@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { DemoStoreProvider } from "@/components/providers/demo-store-provider";
 import { getAuthMode } from "@/lib/supabase/config";
@@ -24,26 +25,51 @@ export default async function AppGroupLayout({
   if (authMode === "supabase") {
     const supabase = await createSupabaseServerClient();
     if (supabase) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      let userId: string | null = null;
+      let profileRow: SupabaseProfileRow | null = null;
 
-      if (user) {
-        const { data } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .maybeSingle();
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        userId = user?.id ?? null;
 
-        if (data) {
-          teacher = mapSupabaseRowToTeacherProfile(data as SupabaseProfileRow);
-          if (teacher.activeSubjectIds.length > 0) {
-            subjects = subjects.map((sub) => ({
-              ...sub,
-              isSelected: teacher.activeSubjectIds.includes(sub.id),
-            }));
-          }
+        if (userId) {
+          const { data } = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("id", userId)
+            .maybeSingle();
+          profileRow = (data as SupabaseProfileRow | null) ?? null;
         }
+      } catch {
+        // Handled cleanly below if userId is absent
+      }
+
+      if (!userId) {
+        redirect("/login");
+      }
+
+      if (profileRow) {
+        const accountStatus = profileRow.account_status ?? "active";
+        if (accountStatus !== "active") {
+          redirect("/account-suspended");
+        }
+
+        const role = profileRow.role ?? "teacher";
+        if (!profileRow.onboarding_completed && role !== "super_admin") {
+          redirect("/onboarding");
+        }
+
+        teacher = mapSupabaseRowToTeacherProfile(profileRow);
+        if (teacher.activeSubjectIds.length > 0) {
+          subjects = subjects.map((sub) => ({
+            ...sub,
+            isSelected: teacher.activeSubjectIds.includes(sub.id),
+          }));
+        }
+      } else {
+        redirect("/onboarding");
       }
     }
   }

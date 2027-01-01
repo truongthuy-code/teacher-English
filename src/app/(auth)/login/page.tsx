@@ -18,7 +18,9 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const initialError =
     resolved.error === "auth-callback-failed"
       ? "Liên kết xác thực không hợp lệ hoặc đã hết hạn. Vui lòng thử đăng nhập lại."
-      : undefined;
+      : resolved.error === "supabase-timeout"
+        ? "Không thể kết nối máy chủ xác thực Supabase (dự án Supabase có thể đang tạm dừng hoặc phản hồi chậm). Vui lòng kiểm tra Supabase Dashboard rồi thử đăng nhập lại."
+        : undefined;
 
   const initialNotice =
     resolved.notice === "signed-out"

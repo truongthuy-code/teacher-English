@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { getAuthMode } from "@/lib/supabase/config";
 import { mapSupabaseRowToTeacherProfile } from "@/lib/supabase/profile-mapper";
@@ -32,9 +33,11 @@ export default async function OnboardingPage() {
           .maybeSingle();
 
         if (data) {
-          initialProfile = mapSupabaseRowToTeacherProfile(
-            data as SupabaseProfileRow
-          );
+          const row = data as SupabaseProfileRow;
+          if ((row.account_status ?? "active") !== "active") {
+            redirect("/account-suspended");
+          }
+          initialProfile = mapSupabaseRowToTeacherProfile(row);
         } else {
           initialProfile = {
             ...initialProfile,
