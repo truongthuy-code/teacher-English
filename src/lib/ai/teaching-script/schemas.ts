@@ -198,7 +198,11 @@ export const generateScriptRequestSchema = z.object({
   documentId: z.string().optional(),
   documentTitle: z.string().optional(),
   documentFileType: z.string().optional(),
-  sourceText: z.string().max(24000).default(""),
+  sourceText: z
+    .string()
+    .max(150_000)
+    .default("")
+    .transform((s) => s.slice(0, 24_000)),
   keywords: z.array(z.string()).max(25).default([]),
   teacherEnglishLevel: z
     .enum(["beginner", "A1", "A2", "B1", "B2", "C1"])

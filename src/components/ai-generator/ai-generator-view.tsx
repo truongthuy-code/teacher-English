@@ -165,6 +165,11 @@ export function AiGeneratorView({
 
   const buildSourceText = (): string => {
     const chunks: string[] = [];
+    if (activeDocument?.extractedText) {
+      chunks.push(
+        `Tài liệu nguồn (${activeDocument.fileName}):\n${activeDocument.extractedText}`
+      );
+    }
     if (activeLesson) {
       chunks.push(`Bài học: ${activeLesson.title}`);
       if (activeLesson.description) chunks.push(`Mô tả: ${activeLesson.description}`);
@@ -173,12 +178,7 @@ export function AiGeneratorView({
       }
       if (activeLesson.content) chunks.push(`Nội dung:\n${activeLesson.content}`);
     }
-    if (activeDocument?.extractedText) {
-      chunks.push(
-        `Tài liệu nguồn (${activeDocument.fileName}):\n${activeDocument.extractedText}`
-      );
-    }
-    return chunks.join("\n\n");
+    return chunks.join("\n\n").slice(0, 24_000);
   };
 
   const handleGenerate = async () => {
@@ -199,6 +199,15 @@ export function AiGeneratorView({
     const timeoutId = window.setTimeout(() => controller.abort(), 90000);
 
     try {
+      const sanitizedCounts: Partial<Record<LearningLevel, number>> = {};
+      for (const lvl of selectedLevels) {
+        const rawCount = Number(levelCounts[lvl] ?? DEFAULT_LEVEL_COUNTS[lvl]);
+        sanitizedCounts[lvl] = Math.max(
+          1,
+          Math.min(25, Number.isFinite(rawCount) ? Math.round(rawCount) : 5)
+        );
+      }
+
       const res = await fetch("/api/ai/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -207,16 +216,19 @@ export function AiGeneratorView({
           action: "generate",
           subjectName: activeSubject?.name ?? "Tin học",
           lessonTitle:
-            activeLesson?.title ??
             activeDocument?.title ??
+            activeLesson?.title ??
             `Bài học ${activeSubject?.name ?? ""}`,
-          sourceReference:
-            activeDocument?.fileName ?? activeLesson?.title ?? "Giáo án thủ công",
+          sourceReference: (
+            activeDocument?.fileName ??
+            activeLesson?.title ??
+            "Giáo án thủ công"
+          ).slice(0, 240),
           sourceText: buildSourceText(),
           englishLevel,
           learningGoal,
           selectedLevels,
-          levelCounts,
+          levelCounts: sanitizedCounts,
         }),
       });
 
@@ -224,11 +236,16 @@ export function AiGeneratorView({
         ok?: boolean;
         result?: AiGenerationResponsePayload;
         error?: string;
+        details?: string[];
       };
 
       if (!res.ok || !data.ok || !data.result) {
+        const detailText =
+          Array.isArray(data.details) && data.details.length > 0
+            ? ` (${data.details.join("; ")})`
+            : "";
         throw new Error(
-          data.error ?? "Không thể tạo bài học tiếng Anh. Vui lòng thử lại."
+          `${data.error ?? "Không thể tạo bài học tiếng Anh. Vui lòng thử lại."}${detailText}`
         );
       }
 

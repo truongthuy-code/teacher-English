@@ -19,17 +19,24 @@ const generateBodySchema = z.discriminatedUnion("action", [
     action: z.literal("generate"),
     subjectName: z.string().min(1),
     lessonTitle: z.string().min(1),
-    sourceReference: z.string().max(240).default("Giáo án tải lên"),
-    sourceText: z.string().max(24000).default(""),
+    sourceReference: z
+      .string()
+      .default("Giáo án tải lên")
+      .transform((s) => s.slice(0, 240)),
+    sourceText: z
+      .string()
+      .max(150_000)
+      .default("")
+      .transform((s) => s.slice(0, 24_000)),
     englishLevel: z.string().default("beginner"),
     learningGoal: z.enum(AI_GENERATOR_GOALS).default("Dạy học"),
     selectedLevels: z.array(levelEnum).min(1),
     levelCounts: z
       .object({
-        CORE: z.number().int().min(1).max(25),
-        EXPANSION_1: z.number().int().min(1).max(25),
-        EXPANSION_2: z.number().int().min(1).max(25),
-        EXPANSION_3: z.number().int().min(1).max(25),
+        CORE: z.coerce.number().int().min(1).max(25),
+        EXPANSION_1: z.coerce.number().int().min(1).max(25),
+        EXPANSION_2: z.coerce.number().int().min(1).max(25),
+        EXPANSION_3: z.coerce.number().int().min(1).max(25),
       })
       .partial()
       .default({}),
@@ -38,12 +45,19 @@ const generateBodySchema = z.discriminatedUnion("action", [
     action: z.enum(["regenerate-item", "generate-more"]),
     subjectName: z.string().min(1),
     lessonTitle: z.string().min(1),
-    sourceReference: z.string().max(240).default("Giáo án tải lên"),
-    sourceText: z.string().max(24000).default(""),
+    sourceReference: z
+      .string()
+      .default("Giáo án tải lên")
+      .transform((s) => s.slice(0, 240)),
+    sourceText: z
+      .string()
+      .max(150_000)
+      .default("")
+      .transform((s) => s.slice(0, 24_000)),
     englishLevel: z.string().default("beginner"),
     learningGoal: z.enum(AI_GENERATOR_GOALS).default("Dạy học"),
     level: levelEnum,
-    count: z.number().int().min(1).max(10).default(1),
+    count: z.coerce.number().int().min(1).max(10).default(1),
     existingSentences: z.array(z.string()).default([]),
   }),
 ]);
