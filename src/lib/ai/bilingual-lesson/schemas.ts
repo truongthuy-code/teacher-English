@@ -101,7 +101,7 @@ export const convertBilingualPlanRequestSchema = z.object({
   sourceFileType: z
     .enum(["PDF", "DOCX", "PPTX", "TXT", "JPG", "PNG", "WEBP", "TEXT"])
     .default("DOCX"),
-  sourceText: z.string().trim().min(20, "Nội dung giáo án cần tối thiểu 20 ký tự để chuyển đổi song ngữ.").max(45_000),
+  sourceText: z.string().trim().min(20, "Nội dung giáo án cần tối thiểu 20 ký tự để chuyển đổi song ngữ.").max(80_000),
   layoutMode: bilingualLayoutModeSchema.default("two_column"),
   englishLevel: bilingualEnglishLevelSchema.default("natural"),
   includeGlossary: z.boolean().default(true),

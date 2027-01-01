@@ -7,24 +7,38 @@ export interface SourceLessonSection {
   vietnamese: string;
 }
 
-const MAX_SECTIONS = 14;
-const MAX_SECTION_CHARS = 2_400;
+// High ceiling so full 10–15 page Circular 5512 lesson plans (including Rubrics, Worksheets & Answer Keys)
+// are NEVER silently truncated.
+const MAX_SECTIONS = 36;
+const MAX_SECTION_CHARS = 2_800;
 
-const SLIDE_MARKER_REGEX = /^(?:---\s*)?(?:slide|trang\s+chiếu)\s+(\d+)(?:\s*[:\-–—.]\s*(.*))?(?:\s*---)?$/i;
+const SLIDE_MARKER_REGEX =
+  /^(?:---\s*)?(?:slide|trang\s+chiếu)\s+(\d+)(?:\s*[:\-–—.]\s*(.*))?(?:\s*---)?$/i;
 
-// Matches Vietnamese 5512 lesson plan headings, markdown headings, Roman numerals, or Activity markers
-const HEADING_PATTERNS: RegExp[] = [
+// Strict structural headings ONLY — deliberately excludes prose lines like "Mục tiêu điều chỉnh. ..."
+const STRUCTURAL_HEADING_PATTERNS: RegExp[] = [
   /^#{1,3}\s+(.+)$/,
-  /^(I{1,3}|IV|V|VI|VII|VIII|IX|X)\.\s+(.+)$/,
-  /^(?:Hoạt\s+động|HĐ)\s+\d+\s*[:.\-–—]?\s*(.*)$/i,
-  /^(?:PHẦN|CHƯƠNG|BÀI|CHỦ\s+ĐỀ|TIẾT)\s+[0-9IVX]+\s*[:.\-–—]?\s*(.*)$/i,
-  /^(?:Mục\s+tiêu|Thiết\s+bị\s+dạy\s+học|Tiến\s+trình\s+dạy\s+học|Củng\s+cố|Dặn\s+dò|Hướng\s+dẫn\s+về\s+nhà|Phiếu\s+học\s+tập)\b/i,
+  /^(I{1,3}|IV|V|VI|VII|VIII|IX|X)\.\s+[A-ZÀ-Ỹ0-9]/,
+  /^(?:Hoạt\s+động|HOẠT\s+ĐỘNG|HĐ)\s+\d+\s*[:.\-–—]?\s*/i,
+  /^\d+\.\d+\.\s+[A-ZÀ-Ỹ]/,
+  /^(?:PHỤ\s+LỤC|PHẦN|CHƯƠNG|BÀI|CHỦ\s+ĐỀ)\s*[0-9IVX.:-]/,
+  /^[A-F]\.\s+[A-ZÀ-Ỹ]{2,}/,
+  /^(?:PHIẾU\s+HỌC\s+TẬP|PHIẾU\s+HÒA\s+NHẬP|BẢNG\s+PHẢN\s+HỒI)\b/i,
+  /^(?:TIẾT\s+\d+)\s*$/,
 ];
 
-function detectBlockType(title: string, body: string, isSlide: boolean): BilingualBlockType {
+function detectBlockType(
+  title: string,
+  body: string,
+  isSlide: boolean
+): BilingualBlockType {
   if (isSlide) return "slide";
   if (/^\|.+\|/m.test(body)) return "table";
-  if (/hoạt\s+động|hđ\s+\d|tiến\s+trình|nhiệm\s+vụ|khởi\s+động|hình\s+thành|luyện\s+tập|vận\s+dụng/i.test(title)) {
+  if (
+    /hoạt\s+động|hđ\s+\d|tiến\s+trình|nhiệm\s+vụ|khởi\s+động|hình\s+thành|luyện\s+tập|vận\s+dụng|\d+\.\d+\./i.test(
+      title
+    )
+  ) {
     return "activity";
   }
   const bulletLines = body
@@ -44,11 +58,22 @@ function cleanHeadingTitle(line: string): string {
 
 function isHeadingLine(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed || trimmed.length > 140) return false;
+  if (!trimmed || trimmed.length > 130) return false;
   if (trimmed.startsWith("|")) return false;
-  return HEADING_PATTERNS.some((pattern) => pattern.test(trimmed));
+  // Never treat normal sentences ending in a period with body text after it (e.g. "Mục tiêu điều chỉnh. Chỉ vào dòng...") as headings
+  if (
+    /^(?:Mục\s+tiêu|Nội\s+dung|Phương\s+pháp|Học\s+liệu|Sản\s+phẩm|Đánh\s+giá|Hỗ\s+trợ|Bước\s+\d)/i.test(
+      trimmed
+    )
+  ) {
+    return false;
+  }
+  return STRUCTURAL_HEADING_PATTERNS.some((pattern) => pattern.test(trimmed));
 }
 
+/**
+ * Splits a long section cleanly on paragraph boundaries WITHOUT ever cutting a Markdown table in half.
+ */
 function splitLongText(
   baseTitle: string,
   text: string,
@@ -65,22 +90,56 @@ function splitLongText(
     ];
   }
 
-  const paragraphs = text.split(/\n{2,}/);
+  // Group contiguous table rows together as atomic units so tables stay intact
+  const rawLines = text.split("\n");
+  const units: string[] = [];
+  let buf: string[] = [];
+  let inTable = false;
+
+  const flushBuf = () => {
+    const joined = buf.join("\n").trim();
+    if (joined) units.push(joined);
+    buf = [];
+  };
+
+  for (const line of rawLines) {
+    const trimmed = line.trim();
+    const isTableRow = trimmed.startsWith("|") && trimmed.includes("|");
+
+    if (!trimmed) {
+      flushBuf();
+      inTable = false;
+      continue;
+    }
+
+    if (isTableRow) {
+      if (!inTable && buf.length > 0) flushBuf();
+      inTable = true;
+      buf.push(line);
+    } else {
+      if (inTable && buf.length > 0) flushBuf();
+      inTable = false;
+      buf.push(line);
+    }
+  }
+  flushBuf();
+
   const parts: string[] = [];
   let current = "";
 
-  for (const para of paragraphs) {
-    if (current && current.length + para.length + 2 > MAX_SECTION_CHARS) {
+  for (const unit of units) {
+    if (current && current.length + unit.length + 2 > MAX_SECTION_CHARS) {
       parts.push(current.trim());
-      current = para;
+      current = unit;
     } else {
-      current = current ? `${current}\n\n${para}` : para;
+      current = current ? `${current}\n\n${unit}` : unit;
     }
   }
   if (current.trim()) parts.push(current.trim());
 
   return parts.map((chunk, idx) => {
-    const title = parts.length > 1 ? `${baseTitle} (Phần ${idx + 1})` : baseTitle;
+    const title =
+      parts.length > 1 ? `${baseTitle} (Phần ${idx + 1})` : baseTitle;
     return {
       sectionKey: "",
       sectionTitleVi: title,
@@ -92,7 +151,7 @@ function splitLongText(
 
 /**
  * Splits extracted lesson plan content (DOCX 5512, PPTX slides, PDF, TXT)
- * into cleanly structured, bounded sections ready for parallel bilingual conversion.
+ * into cleanly structured sections while preserving 100% of headings, tables, worksheets, and appendices.
  */
 export function chunkLessonPlanSource(
   rawText: string,
@@ -107,7 +166,7 @@ export function chunkLessonPlanSource(
   if (!normalized) {
     return [
       {
-        sectionKey: "section_1",
+        sectionKey: "sec_1",
         sectionTitleVi: fallbackTitle || "Nội dung bài học",
         blockType: "paragraph",
         vietnamese: fallbackTitle || "Nội dung bài học",
@@ -123,6 +182,7 @@ export function chunkLessonPlanSource(
   const rawGroups: { title: string; isSlide: boolean; lines: string[] }[] = [];
   let currentGroup: { title: string; isSlide: boolean; lines: string[] } | null =
     null;
+  let pendingLeadHeadings: string[] = [];
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -147,14 +207,35 @@ export function chunkLessonPlanSource(
     }
 
     if (!hasSlides && isHeadingLine(trimmed)) {
-      if (currentGroup && currentGroup.lines.join("\n").trim()) {
-        rawGroups.push(currentGroup);
+      const cleaned = cleanHeadingTitle(trimmed);
+      if (currentGroup) {
+        const hasBody = Boolean(currentGroup.lines.join("\n").trim());
+        if (hasBody) {
+          rawGroups.push(currentGroup);
+          currentGroup = {
+            title: cleaned,
+            isSlide: false,
+            lines: [...pendingLeadHeadings],
+          };
+          pendingLeadHeadings = [];
+        } else {
+          // Consecutive heading (e.g. "PHỤ LỤC..." followed immediately by "A. HỆ THỐNG..." then "PHIẾU HỌC TẬP SỐ 1"):
+          // NEVER drop the parent heading — carry it cleanly into the section body!
+          pendingLeadHeadings.push(currentGroup.title);
+          currentGroup = {
+            title: cleaned,
+            isSlide: false,
+            lines: [...pendingLeadHeadings],
+          };
+          pendingLeadHeadings = [];
+        }
+      } else {
+        currentGroup = {
+          title: cleaned,
+          isSlide: false,
+          lines: [],
+        };
       }
-      currentGroup = {
-        title: cleanHeadingTitle(trimmed),
-        isSlide: false,
-        lines: [],
-      };
       continue;
     }
 
@@ -173,35 +254,14 @@ export function chunkLessonPlanSource(
     rawGroups.push(currentGroup);
   }
 
-  // Fallback: if document had no recognized headings at all (common in some PDFs),
-  // split cleanly by paragraph groups (~1200 chars each) so the teacher still gets clear blocks.
+  // Fallback for documents without recognized headings (common in some PDFs)
   let expanded: SourceLessonSection[] = [];
-  if (rawGroups.length <= 1 && normalized.length > 1_400) {
-    const paragraphs = normalized.split(/\n{2,}/).filter((p) => p.trim());
-    let chunk = "";
-    let idx = 1;
-    for (const para of paragraphs) {
-      if (chunk && chunk.length + para.length > 1_350) {
-        expanded.push({
-          sectionKey: "",
-          sectionTitleVi: `Phần ${idx}: ${extractSnippetTitle(chunk, fallbackTitle)}`,
-          blockType: detectBlockType("", chunk, false),
-          vietnamese: chunk.trim(),
-        });
-        idx += 1;
-        chunk = para;
-      } else {
-        chunk = chunk ? `${chunk}\n\n${para}` : para;
-      }
-    }
-    if (chunk.trim()) {
-      expanded.push({
-        sectionKey: "",
-        sectionTitleVi: `Phần ${idx}: ${extractSnippetTitle(chunk, fallbackTitle)}`,
-        blockType: detectBlockType("", chunk, false),
-        vietnamese: chunk.trim(),
-      });
-    }
+  if (rawGroups.length <= 1 && normalized.length > 1_600) {
+    expanded = splitLongText(
+      rawGroups[0]?.title || fallbackTitle || "Nội dung giáo án",
+      rawGroups[0]?.lines.join("\n") || normalized,
+      hasSlides
+    );
   } else {
     for (const group of rawGroups) {
       const body = group.lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
@@ -210,33 +270,32 @@ export function chunkLessonPlanSource(
     }
   }
 
-  // Merge excess tail sections if a very long document exceeds MAX_SECTIONS
-  if (expanded.length > MAX_SECTIONS) {
-    const head = expanded.slice(0, MAX_SECTIONS - 1);
-    const tail = expanded.slice(MAX_SECTIONS - 1);
-    head.push({
+  // Only merge adjacent short sections if we exceed MAX_SECTIONS — NEVER truncate text!
+  while (expanded.length > MAX_SECTIONS) {
+    // Merge the two shortest adjacent sections
+    let bestIdx = expanded.length - 2;
+    let smallestLen = Infinity;
+    for (let i = 0; i < expanded.length - 1; i++) {
+      const combined =
+        expanded[i].vietnamese.length + expanded[i + 1].vietnamese.length;
+      if (combined < smallestLen) {
+        smallestLen = combined;
+        bestIdx = i;
+      }
+    }
+    const a = expanded[bestIdx];
+    const b = expanded[bestIdx + 1];
+    const mergedText = `${a.vietnamese}\n\n${b.sectionTitleVi}\n${b.vietnamese}`;
+    expanded.splice(bestIdx, 2, {
       sectionKey: "",
-      sectionTitleVi: `${tail[0].sectionTitleVi} & các phần còn lại`,
-      blockType: tail[0].blockType,
-      vietnamese: tail
-        .map((s) => `${s.sectionTitleVi}\n${s.vietnamese}`)
-        .join("\n\n")
-        .slice(0, MAX_SECTION_CHARS * 2),
+      sectionTitleVi: a.sectionTitleVi,
+      blockType: detectBlockType(a.sectionTitleVi, mergedText, false),
+      vietnamese: mergedText,
     });
-    expanded = head;
   }
 
   return expanded.map((sec, index) => ({
     ...sec,
     sectionKey: `sec_${index + 1}`,
   }));
-}
-
-function extractSnippetTitle(text: string, fallback: string): string {
-  const firstLine = text
-    .split("\n")
-    .map((l) => l.trim())
-    .find((l) => l.length > 4 && !l.startsWith("|"));
-  if (!firstLine) return fallback;
-  return firstLine.length > 65 ? `${firstLine.slice(0, 62)}...` : firstLine;
 }

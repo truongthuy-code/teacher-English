@@ -4,6 +4,10 @@ import {
   BILINGUAL_ENGLISH_LEVELS,
   BILINGUAL_LAYOUT_MODES,
 } from "@/lib/ai/bilingual-lesson/schemas";
+import {
+  parseBilingualContentSegments,
+  splitCellLines,
+} from "@/lib/ai/bilingual-lesson/table-parser";
 import type {
   BilingualLayoutMode,
   BilingualLessonPlanRecord,
@@ -17,21 +21,38 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
-function formatTextToHtml(text: string): string {
-  return text
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) return '<div class="spacer"></div>';
-      return `<p class="body-line">${escapeHtml(trimmed)}</p>`;
+function formatRichContentToHtml(text: string, variant: "vi" | "en"): string {
+  const segments = parseBilingualContentSegments(text);
+  return segments
+    .map((seg) => {
+      if (seg.type === "table") {
+        const rowsHtml = seg.rows
+          .map((row, rIdx) => {
+            const tag = rIdx === 0 ? "th" : "td";
+            const cells = row
+              .map((cell) => {
+                const lines = splitCellLines(cell);
+                const inner =
+                  lines.length > 0
+                    ? lines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")
+                    : "&nbsp;";
+                return `<${tag}>${inner}</${tag}>`;
+              })
+              .join("");
+            return `<tr>${cells}</tr>`;
+          })
+          .join("");
+        return `<table class="inner-table inner-table-${variant}"><tbody>${rowsHtml}</tbody></table>`;
+      }
+      return `<p class="body-line">${escapeHtml(seg.text)}</p>`;
     })
     .join("");
 }
 
 /**
  * Opens a clean print-to-PDF window for a bilingual lesson plan
- * supporting both Two-Column (Landscape) and Interleaved (Portrait) layouts.
+ * supporting both Two-Column (Landscape) and Interleaved (Portrait) layouts,
+ * with embedded lesson-plan tables rendered as real bordered HTML tables.
  */
 export function openBilingualPlanPrintPdf(
   plan: BilingualLessonPlanRecord,
@@ -62,9 +83,9 @@ export function openBilingualPlanPrintPdf(
               )}</td>
             </tr>
             <tr>
-              <td class="col-vi">${formatTextToHtml(block.vietnamese)}</td>
+              <td class="col-vi">${formatRichContentToHtml(block.vietnamese, "vi")}</td>
               <td class="col-en">
-                ${formatTextToHtml(block.english)}
+                ${formatRichContentToHtml(block.english, "en")}
                 ${
                   block.classroomCues.length > 0
                     ? `<div class="cues"><strong>Classroom Cues:</strong><ul>${block.classroomCues
@@ -85,10 +106,10 @@ export function openBilingualPlanPrintPdf(
           (block) => `
       <section class="interleaved-block">
         <h2>${escapeHtml(block.sectionTitleVi)} — ${escapeHtml(block.sectionTitleEn)}</h2>
-        <div class="lang-label vi-label">Tiếng Việt</div>
-        <div class="vi-box">${formatTextToHtml(block.vietnamese)}</div>
-        <div class="lang-label en-label">English</div>
-        <div class="en-box">${formatTextToHtml(block.english)}</div>
+        <div class="lang-label vi-label">Tiếng Việt (Bản gốc)</div>
+        <div class="vi-box">${formatRichContentToHtml(block.vietnamese, "vi")}</div>
+        <div class="lang-label en-label">English (Bilingual Version)</div>
+        <div class="en-box">${formatRichContentToHtml(block.english, "en")}</div>
         ${
           block.classroomCues.length > 0
             ? `<div class="cues"><strong>Classroom Cues:</strong> ${block.classroomCues
@@ -142,25 +163,28 @@ export function openBilingualPlanPrintPdf(
   <meta charset="utf-8" />
   <title>${escapeHtml(plan.titleVi)} — Giáo án song ngữ</title>
   <style>
-    @page { size: A4 ${isTwoCol ? "landscape" : "portrait"}; margin: 14mm; }
-    body { font-family: "Segoe UI", Arial, sans-serif; color: #0f172a; margin: 20px; line-height: 1.5; font-size: 13px; }
-    header { text-align: center; border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 18px; }
-    .kicker { font-size: 11px; font-weight: 700; color: #2563eb; letter-spacing: 0.08em; text-transform: uppercase; }
+    @page { size: A4 ${isTwoCol ? "landscape" : "portrait"}; margin: 12mm; }
+    body { font-family: "Times New Roman", Georgia, serif; color: #0f172a; margin: 18px; line-height: 1.45; font-size: 13px; }
+    header { text-align: center; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 16px; }
+    .kicker { font-size: 11px; font-weight: 700; color: #2563eb; letter-spacing: 0.08em; text-transform: uppercase; font-family: "Segoe UI", Arial, sans-serif; }
     h1 { margin: 4px 0; font-size: 20px; color: #0f172a; }
     .title-en { font-size: 15px; font-weight: 600; font-style: italic; color: #1d4ed8; margin-bottom: 6px; }
     .meta { font-size: 12px; color: #475569; }
-    .bilingual-table, .glossary-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
-    .bilingual-table th, .glossary-table th { color: #ffffff; text-align: left; padding: 8px 10px; font-size: 12px; border: 1px solid #cbd5e1; }
+    .bilingual-table, .glossary-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; table-layout: fixed; }
+    .bilingual-table > thead > tr > th, .glossary-table th { color: #ffffff; text-align: left; padding: 8px 10px; font-size: 12px; border: 1px solid #cbd5e1; font-family: "Segoe UI", Arial, sans-serif; }
     .glossary-table th { background: #0f172a; }
-    .bilingual-table td, .glossary-table td { vertical-align: top; padding: 8px 10px; border: 1px solid #cbd5e1; }
+    .bilingual-table > tbody > tr > td, .glossary-table td { vertical-align: top; padding: 8px 10px; border: 1px solid #cbd5e1; word-wrap: break-word; }
     .section-row td { background: #eff6ff; color: #1e40af; font-weight: 700; font-size: 13px; }
     .body-line { margin: 0 0 5px; }
-    .spacer { height: 6px; }
-    .interleaved-block { margin-bottom: 18px; page-break-inside: avoid; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
+    .inner-table { width: 100%; border-collapse: collapse; margin: 8px 0 10px; font-size: 11.5px; }
+    .inner-table th, .inner-table td { border: 1px solid #64748b; padding: 5px 7px; vertical-align: top; text-align: left; word-wrap: break-word; }
+    .inner-table-vi th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
+    .inner-table-en th { background: #dbeafe; color: #1e3a8a; font-weight: 700; }
+    .interleaved-block { margin-bottom: 18px; page-break-inside: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
     .interleaved-block h2 { margin: 0 0 10px; font-size: 14px; color: #1e40af; border-left: 4px solid #2563eb; padding-left: 8px; }
-    .lang-label { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; }
+    .lang-label { font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 4px; font-family: "Segoe UI", Arial, sans-serif; }
     .vi-label { color: #475569; }
-    .en-label { color: #1d4ed8; margin-top: 8px; }
+    .en-label { color: #1d4ed8; margin-top: 10px; }
     .en-box { background: #f8fafc; border-left: 3px solid #93c5fd; padding: 8px 10px; border-radius: 4px; }
     .cues { margin-top: 8px; padding: 6px 8px; background: #eff6ff; border-radius: 6px; font-size: 12px; color: #1e40af; }
     .cues ul { margin: 4px 0 0 18px; padding: 0; }
@@ -187,7 +211,7 @@ export function openBilingualPlanPrintPdf(
 </body>
 </html>`;
 
-  const win = window.open("", "_blank", "width=1040,height=780");
+  const win = window.open("", "_blank", "width=1080,height=800");
   if (!win) return false;
   win.document.open();
   win.document.write(html);

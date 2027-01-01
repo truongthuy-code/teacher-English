@@ -3,11 +3,18 @@ import {
   BILINGUAL_ENGLISH_LEVELS,
   BILINGUAL_LAYOUT_MODES,
 } from "@/lib/ai/bilingual-lesson/schemas";
+import {
+  computeTableColumnWidths,
+  parseBilingualContentSegments,
+  splitCellLines,
+} from "@/lib/ai/bilingual-lesson/table-parser";
 import type {
   BilingualBlockItem,
   BilingualLayoutMode,
   BilingualLessonPlanRecord,
 } from "@/types";
+
+const FONT_FAMILY = "Times New Roman";
 
 function escapeXml(value: string): string {
   return value
@@ -35,7 +42,7 @@ function runXml(
   rPr.push(`<w:szCs w:val="${size}"/>`);
   if (options?.color) rPr.push(`<w:color w:val="${options.color}"/>`);
   rPr.push(
-    '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'
+    `<w:rFonts w:ascii="${FONT_FAMILY}" w:hAnsi="${FONT_FAMILY}" w:cs="${FONT_FAMILY}"/>`
   );
   return `<w:r><w:rPr>${rPr.join("")}</w:rPr><w:t xml:space="preserve">${escapeXml(
     text
@@ -59,8 +66,8 @@ function paragraphXml(
 ): string {
   const pPrParts: string[] = [
     `<w:spacing w:before="${options?.spaceBefore ?? 0}" w:after="${
-      options?.spaceAfter ?? 80
-    }" w:line="276" w:lineRule="auto"/>`,
+      options?.spaceAfter ?? 70
+    }" w:line="264" w:lineRule="auto"/>`,
   ];
   if (options?.align) {
     pPrParts.push(`<w:jc w:val="${options.align}"/>`);
@@ -82,53 +89,99 @@ function paragraphXml(
   return `<w:p><w:pPr>${pPrParts.join("")}</w:pPr>${runXml(text, options)}</w:p>`;
 }
 
-function multiLineParagraphsXml(
-  content: string,
-  options?: {
-    sizeHalfPt?: number;
-    color?: string;
-    italic?: boolean;
+const LEAD_IN_REGEX =
+  /^((?:[a-z]\)\s+[^.:]{2,36}[.:]|Bước\s+\d+\.[^.:]{2,48}[.:]|Step\s+\d+[.:][^.:]{0,48}[.:]|(?:Mục tiêu điều chỉnh|Nội dung điều chỉnh|Phương pháp|Học liệu|Sản phẩm điều chỉnh|Đánh giá điều chỉnh|Hỗ trợ của bạn học|Adjusted Objectives?|Adjustment Content|Adjusted Content|Method(?:ology)?|Learning Materials?|Adjusted (?:Expected )?Outcomes?|Adjusted Products?|Adjusted Assessment|Peer Support|Tự chủ và tự học|Giao tiếp và hợp tác|Giải quyết vấn đề và sáng tạo|Chăm chỉ|Trách nhiệm|Mã chỉ báo tích hợp|Integrated Indicator Code)[.:])(?:\s+|$))([\s\S]*)$/i;
+
+const STANDALONE_SUBHEADING_REGEX =
+  /^(?:[1-9]\.\s+[^.:]{2,60}|[a-z]\)\s+[^.:]{2,60}|PHỤ\s+LỤC\b.*|[A-F]\.\s+[A-ZÀ-Ỹ]{2,}.*|PHIẾU\s+(?:HỌC\s+TẬP|HÒA\s+NHẬP)\b.*|APPENDIX\b.*|WORKSHEET\s+\d+.*|INCLUSIVE\s+WORKSHEET\s+\d+.*|TIẾT\s+\d+.*|PERIOD\s+\d+.*)$/i;
+
+const INCLUSIVE_HEADER_REGEX =
+  /^(?:Hỗ trợ học sinh khuyết tật hòa nhập|Inclusive Education Support|Support for (?:inclusive education )?students(?: with disabilities)?)$/i;
+
+/**
+ * Formats a body line with authentic lesson-plan typography:
+ * bold subheadings, green inclusive-support headers, and bold inline lead-in labels.
+ */
+function formattedBodyParagraphXml(
+  text: string,
+  options: {
+    sizeHalfPt: number;
+    color: string;
     leftIndent?: number;
     leftBorderColor?: string;
     shadingFill?: string;
   }
 ): string {
-  const lines = content
-    .replace(/\r\n/g, "\n")
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter((line, idx, arr) => line.trim() !== "" || (idx > 0 && arr[idx - 1].trim() !== ""));
-
-  if (lines.length === 0) {
-    return paragraphXml(" ", options);
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return paragraphXml(" ", { sizeHalfPt: 12, spaceAfter: 30 });
   }
 
-  return lines
-    .map((line) => {
-      const trimmed = line.trim();
-      if (!trimmed) {
-        return paragraphXml(" ", { sizeHalfPt: 12, spaceAfter: 40 });
-      }
-      const isMarkdownRow = trimmed.startsWith("|") && trimmed.endsWith("|");
-      const display = isMarkdownRow
-        ? trimmed
-            .slice(1, -1)
-            .split("|")
-            .map((c) => c.trim())
-            .filter(Boolean)
-            .join("  |  ")
-        : trimmed;
-      return paragraphXml(display, {
-        sizeHalfPt: options?.sizeHalfPt ?? 21,
-        color: options?.color ?? "0F172A",
-        italic: options?.italic,
-        leftIndent: options?.leftIndent,
-        leftBorderColor: options?.leftBorderColor,
-        shadingFill: options?.shadingFill,
-        spaceAfter: 65,
-      });
-    })
-    .join("");
+  if (INCLUSIVE_HEADER_REGEX.test(trimmed)) {
+    return paragraphXml(trimmed, {
+      bold: true,
+      sizeHalfPt: options.sizeHalfPt,
+      color: "15803D",
+      spaceBefore: 60,
+      spaceAfter: 40,
+      leftIndent: options.leftIndent,
+      leftBorderColor: options.leftBorderColor,
+      shadingFill: options.shadingFill,
+    });
+  }
+
+  if (STANDALONE_SUBHEADING_REGEX.test(trimmed) && trimmed.length <= 110) {
+    return paragraphXml(trimmed, {
+      bold: true,
+      sizeHalfPt: options.sizeHalfPt,
+      color: options.color,
+      spaceBefore: 70,
+      spaceAfter: 45,
+      leftIndent: options.leftIndent,
+      leftBorderColor: options.leftBorderColor,
+      shadingFill: options.shadingFill,
+    });
+  }
+
+  const leadMatch = trimmed.match(LEAD_IN_REGEX);
+  if (leadMatch && leadMatch[2]?.trim()) {
+    const pPrParts: string[] = [
+      `<w:spacing w:before="0" w:after="55" w:line="264" w:lineRule="auto"/>`,
+    ];
+    if (options.leftIndent) {
+      pPrParts.push(`<w:ind w:left="${options.leftIndent}"/>`);
+    }
+    if (options.shadingFill) {
+      pPrParts.push(
+        `<w:shd w:val="clear" w:color="auto" w:fill="${options.shadingFill}"/>`
+      );
+    }
+    if (options.leftBorderColor) {
+      pPrParts.push(
+        `<w:pBdr><w:left w:val="single" w:sz="18" w:space="8" w:color="${options.leftBorderColor}"/></w:pBdr>`
+      );
+    }
+
+    const leadRun = runXml(leadMatch[1], {
+      bold: true,
+      sizeHalfPt: options.sizeHalfPt,
+      color: options.color,
+    });
+    const restRun = runXml(leadMatch[2], {
+      sizeHalfPt: options.sizeHalfPt,
+      color: options.color,
+    });
+    return `<w:p><w:pPr>${pPrParts.join("")}</w:pPr>${leadRun}${restRun}</w:p>`;
+  }
+
+  return paragraphXml(trimmed, {
+    sizeHalfPt: options.sizeHalfPt,
+    color: options.color,
+    spaceAfter: 55,
+    leftIndent: options.leftIndent,
+    leftBorderColor: options.leftBorderColor,
+    shadingFill: options.shadingFill,
+  });
 }
 
 function tableCellXml(
@@ -137,11 +190,15 @@ function tableCellXml(
   options?: {
     fill?: string;
     gridSpan?: number;
+    padTopBottom?: number;
+    padLeftRight?: number;
   }
 ): string {
+  const ptb = options?.padTopBottom ?? 95;
+  const plr = options?.padLeftRight ?? 120;
   const tcPr: string[] = [
     `<w:tcW w:w="${widthDxa}" w:type="dxa"/>`,
-    `<w:tcMar><w:top w:w="110" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="110" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tcMar>`,
+    `<w:tcMar><w:top w:w="${ptb}" w:type="dxa"/><w:left w:w="${plr}" w:type="dxa"/><w:bottom w:w="${ptb}" w:type="dxa"/><w:right w:w="${plr}" w:type="dxa"/></w:tcMar>`,
     `<w:vAlign w:val="top"/>`,
   ];
   if (options?.gridSpan && options.gridSpan > 1) {
@@ -151,13 +208,155 @@ function tableCellXml(
     tcPr.push(`<w:shd w:val="clear" w:color="auto" w:fill="${options.fill}"/>`);
   }
 
-  return `<w:tc><w:tcPr>${tcPr.join("")}</w:tcPr>${innerXml}</w:tc>`;
+  // OOXML schema requirement: every `<w:tc>` MUST end with a `<w:p>` (never directly with `</w:tbl>`).
+  const safeInner = innerXml.trimEnd().endsWith("</w:tbl>")
+    ? `${innerXml}<w:p><w:pPr><w:spacing w:before="0" w:after="20"/></w:pPr></w:p>`
+    : innerXml || `<w:p/>`;
+
+  return `<w:tc><w:tcPr>${tcPr.join("")}</w:tcPr>${safeInner}</w:tc>`;
+}
+
+/**
+ * Renders a real OOXML `<w:tbl>` table (used both for nested tables inside 2-column mode
+ * and full-width tables inside interleaved portrait mode).
+ */
+function buildInnerTableXml(
+  rows: string[][],
+  tableWidthDxa: number,
+  options: {
+    headerFill: string;
+    headerColor: string;
+    borderColor: string;
+    baseFontHalfPt: number;
+  }
+): string {
+  if (rows.length === 0) return "";
+  const colCount = rows[0].length;
+  const colWidths = computeTableColumnWidths(rows, tableWidthDxa);
+  // Slightly reduce font size for dense 4–5 column tables nested inside narrow half-page columns
+  const cellFontHalfPt =
+    tableWidthDxa < 7600 && colCount >= 4
+      ? Math.max(17, options.baseFontHalfPt - 3)
+      : tableWidthDxa < 7600 && colCount === 3
+        ? Math.max(18, options.baseFontHalfPt - 2)
+        : Math.max(19, options.baseFontHalfPt - 1);
+
+  const padLR = tableWidthDxa < 7600 && colCount >= 4 ? 65 : 95;
+  const padTB = tableWidthDxa < 7600 && colCount >= 4 ? 65 : 80;
+
+  const xmlRows = rows.map((row, rowIdx) => {
+    const isHeader = rowIdx === 0;
+    const cellsXml = row
+      .map((cellText, colIdx) => {
+        const lines = splitCellLines(cellText);
+        const cellParagraphs =
+          lines.length > 0
+            ? lines
+                .map((line) =>
+                  paragraphXml(line, {
+                    bold: isHeader,
+                    sizeHalfPt: cellFontHalfPt,
+                    color: isHeader ? options.headerColor : "0F172A",
+                    spaceAfter: 35,
+                  })
+                )
+                .join("")
+            : paragraphXml(" ", { sizeHalfPt: cellFontHalfPt, spaceAfter: 20 });
+
+        return tableCellXml(cellParagraphs, colWidths[colIdx], {
+          fill: isHeader ? options.headerFill : undefined,
+          padTopBottom: padTB,
+          padLeftRight: padLR,
+        });
+      })
+      .join("");
+
+    const trPr = isHeader
+      ? "<w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>"
+      : "<w:trPr><w:cantSplit/></w:trPr>";
+    return `<w:tr>${trPr}${cellsXml}</w:tr>`;
+  });
+
+  const gridCols = colWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join("");
+
+  return `<w:tbl>
+    <w:tblPr>
+      <w:tblW w:w="${tableWidthDxa}" w:type="dxa"/>
+      <w:tblLayout w:type="fixed"/>
+      <w:tblBorders>
+        <w:top w:val="single" w:sz="6" w:space="0" w:color="${options.borderColor}"/>
+        <w:left w:val="single" w:sz="6" w:space="0" w:color="${options.borderColor}"/>
+        <w:bottom w:val="single" w:sz="6" w:space="0" w:color="${options.borderColor}"/>
+        <w:right w:val="single" w:sz="6" w:space="0" w:color="${options.borderColor}"/>
+        <w:insideH w:val="single" w:sz="4" w:space="0" w:color="${options.borderColor}"/>
+        <w:insideV w:val="single" w:sz="4" w:space="0" w:color="${options.borderColor}"/>
+      </w:tblBorders>
+    </w:tblPr>
+    <w:tblGrid>${gridCols}</w:tblGrid>
+    ${xmlRows.join("\n")}
+  </w:tbl>`;
+}
+
+/**
+ * Converts a bilingual block's text into OOXML paragraphs AND real `<w:tbl>` tables.
+ */
+function buildRichContentXml(
+  content: string,
+  options: {
+    sizeHalfPt: number;
+    color: string;
+    tableWidthDxa: number;
+    tableHeaderFill: string;
+    tableHeaderColor: string;
+    tableBorderColor: string;
+    leftIndent?: number;
+    leftBorderColor?: string;
+    shadingFill?: string;
+  }
+): string {
+  const segments = parseBilingualContentSegments(content);
+  if (segments.length === 0) {
+    return paragraphXml(" ", { sizeHalfPt: options.sizeHalfPt, spaceAfter: 40 });
+  }
+
+  const xmlParts: string[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg.type === "table") {
+      xmlParts.push(
+        buildInnerTableXml(seg.rows, options.tableWidthDxa, {
+          headerFill: options.tableHeaderFill,
+          headerColor: options.tableHeaderColor,
+          borderColor: options.tableBorderColor,
+          baseFontHalfPt: options.sizeHalfPt,
+        })
+      );
+      // Small spacing paragraph after each table so consecutive tables don't visually stick together
+      xmlParts.push(
+        `<w:p><w:pPr><w:spacing w:before="0" w:after="70"/></w:pPr></w:p>`
+      );
+    } else {
+      xmlParts.push(
+        formattedBodyParagraphXml(seg.text, {
+          sizeHalfPt: options.sizeHalfPt,
+          color: options.color,
+          leftIndent: options.leftIndent,
+          leftBorderColor: options.leftBorderColor,
+          shadingFill: options.shadingFill,
+        })
+      );
+    }
+  }
+
+  return xmlParts.join("");
 }
 
 function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
-  // A4 Landscape content width: 16838 - (2 * 900) = 15038 dxa -> 7519 each column
-  const colWidth = 7519;
+  // A4 Landscape content width: 16838 - (2 * 850) = 15138 dxa -> 7569 each column
+  const colWidth = 7569;
   const fullWidth = colWidth * 2;
+  // Inner table width inside a 7569 dxa cell with 120 dxa left+right cell margins
+  const innerTableWidth = colWidth - 280;
   const rows: string[] = [];
 
   // Header row (repeats across pages via w:tblHeader)
@@ -205,11 +404,23 @@ function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
       </w:tr>`
     );
 
-    // Side-by-side Vietnamese | English row
+    const viInner = buildRichContentXml(block.vietnamese, {
+      sizeHalfPt: 21,
+      color: "0F172A",
+      tableWidthDxa: innerTableWidth,
+      tableHeaderFill: "F1F5F9",
+      tableHeaderColor: "0F172A",
+      tableBorderColor: "64748B",
+    });
+
     const enParts: string[] = [
-      multiLineParagraphsXml(block.english, {
+      buildRichContentXml(block.english, {
         sizeHalfPt: 21,
         color: "0F172A",
+        tableWidthDxa: innerTableWidth,
+        tableHeaderFill: "DBEAFE",
+        tableHeaderColor: "1E3A8A",
+        tableBorderColor: "64748B",
       }),
     ];
 
@@ -221,7 +432,7 @@ function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
           sizeHalfPt: 19,
           color: "1D4ED8",
           spaceBefore: 60,
-          spaceAfter: 30,
+          spaceAfter: 25,
         })
       );
       for (const cue of block.classroomCues) {
@@ -230,7 +441,7 @@ function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
             italic: true,
             sizeHalfPt: 19,
             color: "334155",
-            spaceAfter: 35,
+            spaceAfter: 30,
           })
         );
       }
@@ -238,13 +449,7 @@ function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
 
     rows.push(
       `<w:tr>
-        ${tableCellXml(
-          multiLineParagraphsXml(block.vietnamese, {
-            sizeHalfPt: 21,
-            color: "1E293B",
-          }),
-          colWidth
-        )}
+        ${tableCellXml(viInner, colWidth)}
         ${tableCellXml(enParts.join(""), colWidth)}
       </w:tr>`
     );
@@ -272,6 +477,8 @@ function buildTwoColumnTableXml(blocks: BilingualBlockItem[]): string {
 }
 
 function buildInterleavedXml(blocks: BilingualBlockItem[]): string {
+  // Portrait A4 full content width: 11906 - (2 * 1134) = 9638 dxa
+  const portraitTableWidth = 9638;
   const parts: string[] = [];
 
   for (const block of blocks) {
@@ -288,34 +495,42 @@ function buildInterleavedXml(blocks: BilingualBlockItem[]): string {
     );
 
     parts.push(
-      paragraphXml("Tiếng Việt:", {
+      paragraphXml("Tiếng Việt (Bản gốc):", {
         bold: true,
-        sizeHalfPt: 19,
+        sizeHalfPt: 20,
         color: "475569",
         spaceAfter: 40,
       })
     );
     parts.push(
-      multiLineParagraphsXml(block.vietnamese, {
-        sizeHalfPt: 21,
-        color: "1E293B",
+      buildRichContentXml(block.vietnamese, {
+        sizeHalfPt: 22,
+        color: "0F172A",
+        tableWidthDxa: portraitTableWidth,
+        tableHeaderFill: "F1F5F9",
+        tableHeaderColor: "0F172A",
+        tableBorderColor: "64748B",
       })
     );
 
     parts.push(
-      paragraphXml("English:", {
+      paragraphXml("English (Bilingual Version):", {
         bold: true,
-        sizeHalfPt: 19,
+        sizeHalfPt: 20,
         color: "1D4ED8",
-        spaceBefore: 60,
+        spaceBefore: 70,
         spaceAfter: 40,
       })
     );
     parts.push(
-      multiLineParagraphsXml(block.english, {
-        sizeHalfPt: 21,
+      buildRichContentXml(block.english, {
+        sizeHalfPt: 22,
         color: "0F172A",
-        leftIndent: 240,
+        tableWidthDxa: portraitTableWidth,
+        tableHeaderFill: "DBEAFE",
+        tableHeaderColor: "1E3A8A",
+        tableBorderColor: "64748B",
+        leftIndent: 220,
         leftBorderColor: "93C5FD",
         shadingFill: "F8FAFC",
       })
@@ -324,12 +539,14 @@ function buildInterleavedXml(blocks: BilingualBlockItem[]): string {
     if (block.classroomCues.length > 0) {
       parts.push(
         paragraphXml(
-          `Classroom Cues: ${block.classroomCues.map((c) => `"${c}"`).join("  •  ")}`,
+          `Classroom Cues: ${block.classroomCues
+            .map((c) => `"${c}"`)
+            .join("  •  ")}`,
           {
             italic: true,
-            sizeHalfPt: 19,
+            sizeHalfPt: 20,
             color: "1D4ED8",
-            leftIndent: 240,
+            leftIndent: 220,
             spaceBefore: 50,
             spaceAfter: 90,
           }
@@ -346,7 +563,7 @@ function buildGlossaryTableXml(
   isLandscape: boolean
 ): string {
   if (glossary.length === 0) return "";
-  const totalWidth = isLandscape ? 15038 : 9638;
+  const totalWidth = isLandscape ? 15138 : 9638;
   const col1 = Math.round(totalWidth * 0.24);
   const col2 = Math.round(totalWidth * 0.18);
   const col3 = Math.round(totalWidth * 0.23);
@@ -475,9 +692,10 @@ function buildGlossaryTableXml(
 
 /**
  * Generates a real OOXML Word (.docx) binary buffer for a bilingual lesson plan.
- * Supports BOTH:
- * - `two_column`: A4 Landscape side-by-side Vietnamese | English table
- * - `interleaved`: A4 Portrait alternating Vietnamese -> English blocks
+ * Supports BOTH layouts AND renders embedded lesson-plan tables (Rubrics, Worksheets,
+ * Inclusive Worksheets, Answer Keys) as real OOXML `<w:tbl>` tables with borders & header shading:
+ * - `two_column`: A4 Landscape side-by-side Vietnamese | English table (with nested `<w:tbl>`)
+ * - `interleaved`: A4 Portrait alternating Vietnamese -> English blocks (with full-width `<w:tbl>`)
  */
 export async function buildBilingualLessonPlanDocxBuffer(
   plan: BilingualLessonPlanRecord,
@@ -547,7 +765,7 @@ export async function buildBilingualLessonPlanDocxBuffer(
   const pageSectionXml = isTwoColumn
     ? `<w:sectPr>
         <w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/>
-        <w:pgMar w:top="900" w:right="900" w:bottom="900" w:left="900"/>
+        <w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850"/>
       </w:sectPr>`
     : `<w:sectPr>
         <w:pgSz w:w="11906" w:h="16838"/>

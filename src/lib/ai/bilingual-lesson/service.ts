@@ -103,11 +103,11 @@ function buildDemoEnglishBlockText(
     .map((l) => l.trim())
     .filter(Boolean);
 
-  const translatedLines = lines.slice(0, 10).map((line) => {
-    if (line.startsWith("|")) {
+  const translatedLines = lines.map((line) => {
+    if (line.startsWith("|") && line.endsWith("|")) {
       const cells = line
-        .split("|")
         .slice(1, -1)
+        .split("|")
         .map((c) => {
           let translated = c.trim();
           for (const [pat, rep] of COMMON_VI_EN_REPLACEMENTS) {
@@ -126,12 +126,6 @@ function buildDemoEnglishBlockText(
       ? `[Demo ${toneNote}] ${line}`
       : replaced;
   });
-
-  if (lines.length > 10) {
-    translatedLines.push(
-      `[Demo mode translated the first 10 lines; configure GEMINI_API_KEY or OPENAI_API_KEY for full AI translation of all ${lines.length} lines.]`
-    );
-  }
 
   const classroomCues =
     sec.blockType === "slide"
@@ -334,9 +328,9 @@ export async function convertLessonPlanToBilingualOnServer(
       : new Error("AI không thể chuyển đổi lô nội dung giáo án.");
   };
 
-  // Run batches in parallel (chunks of up to 3 concurrent requests)
+  // Run batches in parallel (chunks of up to 4 concurrent requests)
   const batchResults: Awaited<ReturnType<typeof runBatch>>[] = [];
-  const CONCURRENCY = 3;
+  const CONCURRENCY = 4;
   for (let i = 0; i < batches.length; i += CONCURRENCY) {
     const slice = batches.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(

@@ -16,6 +16,9 @@ function decodeXmlEntities(text: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) =>
+      String.fromCharCode(parseInt(hex, 16))
+    )
     .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)));
 }
 
@@ -23,6 +26,46 @@ function stripXmlTags(xml: string): string {
   return decodeXmlEntities(xml.replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Extracts text from a single OOXML `<w:p>` element while preserving spaces
+ * across adjacent `<w:t xml:space="preserve">` runs, `<w:tab/>`, and `<w:br/>`.
+ */
+function extractDocxParagraphText(pXml: string): string {
+  const tokenRegex =
+    /<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/>|<w:br\b[^>]*\/>/g;
+  const parts: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = tokenRegex.exec(pXml)) !== null) {
+    if (match[1] !== undefined) {
+      parts.push(decodeXmlEntities(match[1]));
+    } else if (match[0].startsWith("<w:tab")) {
+      parts.push(" ");
+    } else if (match[0].startsWith("<w:br")) {
+      parts.push("\n");
+    }
+  }
+  return parts
+    .join("")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+function extractDocxCellText(cellXml: string): string {
+  const paragraphs = cellXml.match(/<w:p\b[\s\S]*?<\/w:p>/g) ?? [];
+  const cellLines: string[] = [];
+  for (const p of paragraphs) {
+    const pText = extractDocxParagraphText(p);
+    if (!pText) continue;
+    for (const subLine of pText.split("\n")) {
+      const cleaned = subLine.replace(/\|/g, "/").trim();
+      if (cleaned) cellLines.push(cleaned);
+    }
+  }
+  return cellLines.join(" <br> ");
 }
 
 async function extractTxt(buffer: Buffer): Promise<{ text: string; pages: number }> {
@@ -36,7 +79,7 @@ async function extractTxt(buffer: Buffer): Promise<{ text: string; pages: number
 }
 
 /**
- * Extracts paragraphs, headings, and basic tables from a DOCX archive (`word/document.xml`).
+ * Extracts paragraphs, headings, and multi-line tables from a DOCX archive (`word/document.xml`).
  */
 async function extractDocx(
   buffer: Buffer
@@ -53,18 +96,19 @@ async function extractDocx(
   const bodyMatch = documentXml.match(/<w:body[^>]*>([\s\S]*?)<\/w:body>/);
   const bodyXml = bodyMatch ? bodyMatch[1] : documentXml;
 
-  // Replace tables with markdown-like rows first so paragraphs inside tables aren't duplicated
-  const tokens = bodyXml.match(/<w:tbl[\s\S]*?<\/w:tbl>|<w:p[\s\S]*?<\/w:p>/g) ?? [];
+  // Match top-level tables and paragraphs without duplicating paragraphs inside tables
+  const tokens =
+    bodyXml.match(/<w:tbl\b[\s\S]*?<\/w:tbl>|<w:p\b[\s\S]*?<\/w:p>/g) ?? [];
 
   for (const token of tokens) {
     if (token.startsWith("<w:tbl")) {
-      const rows = token.match(/<w:tr[\s\S]*?<\/w:tr>/g) ?? [];
+      if (lines.length > 0 && lines[lines.length - 1] !== "") {
+        lines.push("");
+      }
+      const rows = token.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) ?? [];
       for (const row of rows) {
-        const cells = row.match(/<w:tc[\s\S]*?<\/w:tc>/g) ?? [];
-        const cellTexts = cells.map((cell) => {
-          const runs = cell.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g) ?? [];
-          return runs.map(stripXmlTags).join("").trim();
-        });
+        const cells = row.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) ?? [];
+        const cellTexts = cells.map(extractDocxCellText);
         const nonEmpty = cellTexts.some(Boolean);
         if (nonEmpty) {
           lines.push(`| ${cellTexts.join(" | ")} |`);
@@ -74,8 +118,7 @@ async function extractDocx(
       continue;
     }
 
-    const runs = token.match(/<w:t[^>]*>[\s\S]*?<\/w:t>/g) ?? [];
-    const paragraphText = runs.map(stripXmlTags).join("").trim();
+    const paragraphText = extractDocxParagraphText(token);
     if (!paragraphText) continue;
 
     const styleMatch = token.match(/<w:pStyle\s+w:val="([^"]+)"/);

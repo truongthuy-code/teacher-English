@@ -35,6 +35,10 @@ import {
   BILINGUAL_ENGLISH_LEVELS,
   BILINGUAL_LAYOUT_MODES,
 } from "@/lib/ai/bilingual-lesson/schemas";
+import {
+  parseBilingualContentSegments,
+  splitCellLines,
+} from "@/lib/ai/bilingual-lesson/table-parser";
 import { cn } from "@/lib/utils";
 import { audioService } from "@/services/audio/audio-service";
 import type {
@@ -59,6 +63,79 @@ const BLOCK_TYPE_LABELS: Record<BilingualBlockItem["blockType"], string> = {
   table: "Bảng biểu",
   slide: "Slide",
 };
+
+function RichBilingualContent({
+  content,
+  variant,
+}: {
+  content: string;
+  variant: "vi" | "en";
+}) {
+  const segments = parseBilingualContentSegments(content);
+  return (
+    <div className="space-y-2 text-sm leading-relaxed">
+      {segments.map((seg, idx) => {
+        if (seg.type === "table") {
+          return (
+            <div
+              key={`tbl-${idx}`}
+              className="my-2 overflow-x-auto rounded-lg border border-slate-300"
+            >
+              <table className="w-full border-collapse text-left text-xs">
+                <tbody>
+                  {seg.rows.map((row, rIdx) => {
+                    const isHeader = rIdx === 0;
+                    return (
+                      <tr
+                        key={`r-${rIdx}`}
+                        className={cn(
+                          isHeader
+                            ? variant === "en"
+                              ? "bg-blue-100/80 font-semibold text-blue-950"
+                              : "bg-slate-100 font-semibold text-slate-900"
+                            : "bg-white"
+                        )}
+                      >
+                        {row.map((cell, cIdx) => {
+                          const cellLines = splitCellLines(cell);
+                          const CellTag = isHeader ? "th" : "td";
+                          return (
+                            <CellTag
+                              key={`c-${cIdx}`}
+                              className="border border-slate-300 px-2.5 py-2 align-top"
+                            >
+                              {cellLines.length > 0
+                                ? cellLines.map((line, lIdx) => (
+                                    <div key={lIdx}>{line}</div>
+                                  ))
+                                : "\u00A0"}
+                            </CellTag>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          );
+        }
+
+        return (
+          <p
+            key={`p-${idx}`}
+            className={cn(
+              "whitespace-pre-wrap",
+              variant === "en" ? "text-slate-900" : "text-slate-700"
+            )}
+          >
+            {seg.text}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export function BilingualEditorPanel({
   plan,
@@ -629,9 +706,10 @@ export function BilingualEditorPanel({
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                         Tiếng Việt (Giáo án gốc)
                       </p>
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                        {block.vietnamese}
-                      </div>
+                      <RichBilingualContent
+                        content={block.vietnamese}
+                        variant="vi"
+                      />
                     </div>
 
                     <div className="space-y-3 lg:pl-5">
@@ -639,9 +717,10 @@ export function BilingualEditorPanel({
                         <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-600">
                           English (Bilingual Version)
                         </p>
-                        <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
-                          {block.english}
-                        </div>
+                        <RichBilingualContent
+                          content={block.english}
+                          variant="en"
+                        />
                       </div>
 
                       {block.classroomCues.length > 0 ? (
@@ -682,18 +761,20 @@ export function BilingualEditorPanel({
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                         Tiếng Việt (Giáo án gốc)
                       </p>
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
-                        {block.vietnamese}
-                      </div>
+                      <RichBilingualContent
+                        content={block.vietnamese}
+                        variant="vi"
+                      />
                     </div>
 
                     <div className="rounded-lg border-l-4 border-blue-500 bg-blue-50/40 p-3.5">
                       <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-blue-700">
                         English (Bilingual Version)
                       </p>
-                      <div className="whitespace-pre-wrap text-sm leading-relaxed text-slate-900">
-                        {block.english}
-                      </div>
+                      <RichBilingualContent
+                        content={block.english}
+                        variant="en"
+                      />
                     </div>
 
                     {block.classroomCues.length > 0 ? (
