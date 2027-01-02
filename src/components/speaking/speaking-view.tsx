@@ -27,6 +27,7 @@ import {
   Sparkles,
   Square,
   Turtle,
+  Users,
   Volume2,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
@@ -42,6 +43,7 @@ import {
   type LiveScenarioDuration,
   type LiveScenarioSourceType,
 } from "@/components/speaking/live-scenario-panel";
+import { PracticeSentencesManager } from "@/components/speaking/practice-sentences-manager";
 import { SpeakingChatPanel } from "@/components/speaking/speaking-chat-panel";
 import { VoiceRecorderPanel } from "@/components/speaking/voice-recorder-panel";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +68,7 @@ import { cn, LEARNING_LEVELS } from "@/lib/utils";
 import { audioService } from "@/services/audio/audio-service";
 import type {
   BilingualLessonPlanRecord,
+  LearningLevel,
   SpeakingDifficulty,
   SpeakingMessageItem,
   SpeakingModeId,
@@ -75,6 +78,8 @@ import type {
 } from "@/types";
 
 const BILINGUAL_PLANS_STORAGE_KEY = "teacher_english_ai_bilingual_plans_v1";
+const PRACTICE_PROMPTS_STORAGE_KEY =
+  "teacher_english_ai_shared_practice_sentences_v1";
 
 interface SpeakingViewProps {
   prompts: SpeakingPrompt[];
@@ -419,6 +424,17 @@ export function SpeakingView({
     defaultLesson?.subjectId ?? subjects[0]?.id ?? "sub-informatics"
   );
   const [lessonId, setLessonId] = useState<string>(defaultLesson?.id ?? "");
+
+  // Shared Practice Sentences Bank (system seeds + community teacher-contributed sentences)
+  const [sharedPrompts, setSharedPrompts] = useState<SpeakingPrompt[]>(prompts);
+  const [loadingSharedPrompts, setLoadingSharedPrompts] = useState<boolean>(true);
+  const [practiceSubjectFilter, setPracticeSubjectFilter] =
+    useState<string>("ALL");
+  const [practiceLevelFilter, setPracticeLevelFilter] = useState<
+    "ALL" | LearningLevel
+  >("ALL");
+  const [practiceSearchQuery, setPracticeSearchQuery] = useState<string>("");
+
   const [selectedPromptId, setSelectedPromptId] = useState<string>(
     initialPromptId && prompts.some((p) => p.id === initialPromptId)
       ? initialPromptId
@@ -465,10 +481,195 @@ export function SpeakingView({
     [lessons, lessonId, subjectLessons]
   );
 
+  const filteredPracticePrompts = useMemo(() => {
+    const q = practiceSearchQuery.trim().toLowerCase();
+    return sharedPrompts.filter((p) => {
+      if (
+        practiceSubjectFilter !== "ALL" &&
+        (p.subjectName || "Chuyên môn") !== practiceSubjectFilter
+      ) {
+        return false;
+      }
+      if (practiceLevelFilter !== "ALL" && p.level !== practiceLevelFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = [
+          p.title,
+          p.lessonTitle ?? "",
+          p.subjectName,
+          p.sampleAnswerEnglish,
+          p.teacherCueVietnamese,
+          p.contributorName ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    sharedPrompts,
+    practiceSubjectFilter,
+    practiceLevelFilter,
+    practiceSearchQuery,
+  ]);
+
   const activePrompt = useMemo(
-    () => prompts.find((p) => p.id === selectedPromptId) ?? prompts[0],
-    [prompts, selectedPromptId]
+    () =>
+      sharedPrompts.find((p) => p.id === selectedPromptId) ??
+      filteredPracticePrompts[0] ??
+      sharedPrompts[0],
+    [sharedPrompts, filteredPracticePrompts, selectedPromptId]
   );
+
+  const activePromptIndex = useMemo(() => {
+    if (!activePrompt) return -1;
+    return filteredPracticePrompts.findIndex((p) => p.id === activePrompt.id);
+  }, [filteredPracticePrompts, activePrompt]);
+
+  // Load shared practice sentences from Supabase (community bank) + localStorage fallback
+  useEffect(() => {
+    let cancelled = false;
+    const loadSharedPracticePrompts = async () => {
+      let localCustom: SpeakingPrompt[] = [];
+      try {
+        const raw = window.localStorage.getItem(PRACTICE_PROMPTS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SpeakingPrompt[];
+          if (Array.isArray(parsed)) localCustom = parsed;
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      let serverPrompts: SpeakingPrompt[] | null = null;
+      let serverMode: string | undefined;
+      try {
+        const res = await fetch("/api/speaking/practice-sentences");
+        if (res.ok) {
+          const json = (await res.json()) as {
+            ok?: boolean;
+            mode?: string;
+            prompts?: SpeakingPrompt[];
+          };
+          if (json.ok && Array.isArray(json.prompts)) {
+            serverPrompts = json.prompts;
+            serverMode = json.mode;
+          }
+        }
+      } catch {
+        // Fallback to seed + local
+      }
+
+      const mergeUnique = (lists: SpeakingPrompt[][]): SpeakingPrompt[] => {
+        const seen = new Set<string>();
+        const out: SpeakingPrompt[] = [];
+        for (const list of lists) {
+          for (const item of list) {
+            const key = item.sampleAnswerEnglish
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, " ")
+              .trim();
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            out.push(item);
+          }
+        }
+        return out;
+      };
+
+      const combined =
+        serverMode === "supabase" && serverPrompts
+          ? mergeUnique([serverPrompts, prompts])
+          : mergeUnique([localCustom, serverPrompts ?? prompts, prompts]);
+
+      if (!cancelled) {
+        setSharedPrompts(combined);
+        setSelectedPromptId((prev) => {
+          if (prev && combined.some((p) => p.id === prev)) return prev;
+          return combined[0]?.id ?? "";
+        });
+        setLoadingSharedPrompts(false);
+      }
+    };
+    void loadSharedPracticePrompts();
+    return () => {
+      cancelled = true;
+    };
+  }, [prompts]);
+
+  const handlePracticePromptsGenerated = (
+    newPrompts: SpeakingPrompt[],
+    meta: {
+      savedToSharedBank: boolean;
+      insertedCount: number;
+      duplicateSkippedCount: number;
+      subjectName: string;
+      lessonTitle: string;
+    }
+  ) => {
+    setSharedPrompts((prev) => {
+      const seen = new Set<string>();
+      const merged: SpeakingPrompt[] = [];
+      for (const item of [...newPrompts, ...prev]) {
+        const key = item.sampleAnswerEnglish
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+      }
+      if (!meta.savedToSharedBank) {
+        try {
+          const customOnly = merged.filter((p) => !p.isSystemSeed);
+          window.localStorage.setItem(
+            PRACTICE_PROMPTS_STORAGE_KEY,
+            JSON.stringify(customOnly)
+          );
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return merged;
+    });
+
+    setPracticeSubjectFilter("ALL");
+    setPracticeLevelFilter("ALL");
+    setPracticeSearchQuery("");
+    if (newPrompts[0]) {
+      setSelectedPromptId(newPrompts[0].id);
+    }
+  };
+
+  const handleDeleteSharedPrompt = async (id: string) => {
+    try {
+      await fetch(
+        `/api/speaking/practice-sentences?id=${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      );
+    } catch {
+      // Remove locally anyway in demo mode
+    }
+
+    setSharedPrompts((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      try {
+        const customOnly = next.filter((p) => !p.isSystemSeed);
+        window.localStorage.setItem(
+          PRACTICE_PROMPTS_STORAGE_KEY,
+          JSON.stringify(customOnly)
+        );
+      } catch {
+        // Ignore storage errors
+      }
+      if (selectedPromptId === id) {
+        setSelectedPromptId(next[0]?.id ?? "");
+      }
+      return next;
+    });
+  };
 
   // Load saved bilingual lesson plans (localStorage + Supabase API)
   useEffect(() => {
@@ -1627,45 +1828,27 @@ export function SpeakingView({
                 </div>
               ) : null}
 
-              {/* Practice Sentences Prompt List */}
+              {/* Practice Sentences Shared Library & AI Document Generator */}
               {activeMode === "practice-sentences" ? (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-slate-700">
-                    Chọn câu mẫu để luyện nói ({prompts.length})
-                  </p>
-                  <div className="space-y-1.5">
-                    {prompts.map((p) => {
-                      const active = p.id === activePrompt?.id;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setSelectedPromptId(p.id)}
-                          className={cn(
-                            "w-full rounded-xl border p-3 text-left transition-all",
-                            active
-                              ? "border-blue-600 bg-blue-50/70"
-                              : "border-slate-200 bg-white hover:border-blue-200"
-                          )}
-                        >
-                          <div className="flex items-center justify-between gap-1">
-                            <Badge
-                              variant={LEARNING_LEVELS[p.level].badgeVariant}
-                            >
-                              {LEARNING_LEVELS[p.level].shortLabel}
-                            </Badge>
-                            <span className="text-[11px] text-slate-500">
-                              {p.subjectName}
-                            </span>
-                          </div>
-                          <p className="mt-1.5 text-xs font-bold text-slate-900">
-                            {p.title}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <PracticeSentencesManager
+                  prompts={sharedPrompts}
+                  filteredPrompts={filteredPracticePrompts}
+                  activePromptId={activePrompt?.id ?? ""}
+                  loadingShared={loadingSharedPrompts}
+                  subjectFilter={practiceSubjectFilter}
+                  levelFilter={practiceLevelFilter}
+                  searchQuery={practiceSearchQuery}
+                  onChangeSubjectFilter={setPracticeSubjectFilter}
+                  onChangeLevelFilter={setPracticeLevelFilter}
+                  onChangeSearchQuery={setPracticeSearchQuery}
+                  onSelectPrompt={(id) => setSelectedPromptId(id)}
+                  onPromptsGenerated={handlePracticePromptsGenerated}
+                  onDeletePrompt={handleDeleteSharedPrompt}
+                  subjects={subjects}
+                  documents={documents}
+                  bilingualPlans={savedBilingualPlans}
+                  onDocumentUploaded={addDocument}
+                />
               ) : null}
 
               {/* Auto-speak AI Toggle + Reset Session */}
@@ -1949,11 +2132,28 @@ export function SpeakingView({
             <Card className="border-blue-200/80 bg-blue-50/40">
               <CardContent className="space-y-3 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge
-                    variant={LEARNING_LEVELS[activePrompt.level].badgeVariant}
-                  >
-                    {LEARNING_LEVELS[activePrompt.level].label}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={LEARNING_LEVELS[activePrompt.level].badgeVariant}
+                    >
+                      {LEARNING_LEVELS[activePrompt.level].label}
+                    </Badge>
+                    {activePrompt.lessonTitle ? (
+                      <Badge variant="outline" className="bg-white text-slate-700">
+                        <BookOpen className="mr-1 h-3 w-3 text-blue-600" />
+                        {activePrompt.lessonTitle}
+                      </Badge>
+                    ) : null}
+                    {!activePrompt.isSystemSeed ? (
+                      <Badge
+                        variant="outline"
+                        className="border-emerald-200 bg-emerald-50 text-emerald-800"
+                      >
+                        <Users className="mr-1 h-3 w-3" />
+                        Kho chung • {activePrompt.contributorName || "Giáo viên"}
+                      </Badge>
+                    ) : null}
+                  </div>
                   <span className="text-xs text-slate-500">
                     {activePrompt.subjectName} • ~{activePrompt.estimatedSeconds}s
                   </span>
@@ -1961,40 +2161,115 @@ export function SpeakingView({
                 <p className="text-lg font-bold leading-relaxed text-slate-900 sm:text-xl">
                   {activePrompt.sampleAnswerEnglish}
                 </p>
-                <p className="text-xs font-medium text-blue-700">
-                  {activePrompt.phoneticGuide}
-                </p>
-                <p className="text-xs text-slate-600">
+                {activePrompt.phoneticGuide ? (
+                  <p className="text-xs font-medium text-blue-700">
+                    {activePrompt.phoneticGuide}
+                  </p>
+                ) : null}
+                <p className="text-xs text-slate-700">
                   Nghĩa: “{activePrompt.teacherCueVietnamese}”
                 </p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      audioService.playNormal(activePrompt.sampleAnswerEnglish, {
-                        lang: teacher.preferredVoice,
-                      })
-                    }
-                  >
-                    <Volume2 className="h-4 w-4" />
-                    Nghe câu mẫu (1.0x)
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="bg-white"
-                    onClick={() =>
-                      audioService.playSlow(activePrompt.sampleAnswerEnglish, {
-                        lang: teacher.preferredVoice,
-                      })
-                    }
-                  >
-                    <Turtle className="h-4 w-4 text-blue-600" />
-                    Nghe chậm (0.7x)
-                  </Button>
+                {activePrompt.scenario ? (
+                  <p className="rounded-lg border border-blue-100 bg-white/80 px-3 py-1.5 text-[11px] text-slate-600">
+                    <strong className="text-slate-700">Tình huống lớp học:</strong>{" "}
+                    {activePrompt.scenario}
+                  </p>
+                ) : null}
+                {activePrompt.keyTips.length > 0 ? (
+                  <div className="rounded-lg border border-indigo-100 bg-white/80 px-3 py-2 text-[11px] text-slate-600">
+                    <p className="font-semibold text-indigo-800">
+                      Mẹo phát âm & ngữ điệu:
+                    </p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                      {activePrompt.keyTips.map((tip, idx) => (
+                        <li key={idx}>{tip}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        audioService.playNormal(
+                          activePrompt.sampleAnswerEnglish,
+                          {
+                            lang: teacher.preferredVoice,
+                          }
+                        )
+                      }
+                    >
+                      <Volume2 className="h-4 w-4" />
+                      Nghe câu mẫu (1.0x)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="bg-white"
+                      onClick={() =>
+                        audioService.playSlow(activePrompt.sampleAnswerEnglish, {
+                          lang: teacher.preferredVoice,
+                        })
+                      }
+                    >
+                      <Turtle className="h-4 w-4 text-blue-600" />
+                      Nghe chậm (0.7x)
+                    </Button>
+                  </div>
+
+                  {filteredPracticePrompts.length > 1 ? (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 bg-white px-2.5 text-xs"
+                        disabled={activePromptIndex <= 0}
+                        onClick={() => {
+                          if (activePromptIndex > 0) {
+                            setSelectedPromptId(
+                              filteredPracticePrompts[activePromptIndex - 1].id
+                            );
+                          }
+                        }}
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                        Câu trước
+                      </Button>
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {activePromptIndex >= 0 ? activePromptIndex + 1 : 1}/
+                        {filteredPracticePrompts.length}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 bg-white px-2.5 text-xs"
+                        disabled={
+                          activePromptIndex < 0 ||
+                          activePromptIndex >= filteredPracticePrompts.length - 1
+                        }
+                        onClick={() => {
+                          if (
+                            activePromptIndex >= 0 &&
+                            activePromptIndex <
+                              filteredPracticePrompts.length - 1
+                          ) {
+                            setSelectedPromptId(
+                              filteredPracticePrompts[activePromptIndex + 1].id
+                            );
+                          }
+                        }}
+                      >
+                        Câu tiếp
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>

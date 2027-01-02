@@ -310,6 +310,8 @@ export interface SpeakingPrompt {
   title: string;
   subjectId: string;
   subjectName: string;
+  lessonTitle?: string;
+  sourceFileName?: string;
   level: LearningLevel;
   scenario: string;
   teacherCueVietnamese: string;
@@ -317,6 +319,12 @@ export interface SpeakingPrompt {
   phoneticGuide: string;
   keyTips: string[];
   estimatedSeconds: number;
+  contributorName?: string;
+  createdBy?: string | null;
+  isSystemSeed?: boolean;
+  isOwnedByCurrentUser?: boolean;
+  runtimeMode?: "ai" | "demo" | "seed";
+  createdAt?: string;
 }
 
 // === Stage 9: AI Speaking & AI Teaching Practice ===
